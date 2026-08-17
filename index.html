@@ -1,0 +1,2384 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Jéfte</title>
+<style>
+  :root{
+    --theme:#10b981;
+    --theme-light:#34d399;
+    --theme-dark:#065f46;
+    --violet:#8b5cf6;
+    --cyan:#2dd4ff;
+    --bg:#030805;
+    --panel:#0a1310;
+    --panel2:#0d1815;
+    --border:#163229;
+    --text:#dff5ec;
+    --muted:#7d9c95;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0;padding:0;height:100%;
+    background:var(--bg);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    overflow-x:hidden;
+  }
+  .mono{font-family:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;}
+  .hidden{display:none !important;}
+
+  /* ===== BOOT ===== */
+  #bootScreen{
+    position:fixed;inset:0;z-index:50;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    background:radial-gradient(circle at 50% 40%, #061a12 0%, #020504 75%);
+    transition:opacity .6s ease;
+  }
+  #bootScreen.fade-out{opacity:0;}
+  .boot-title{
+    font-size:clamp(2.4rem,9vw,5rem);
+    font-weight:700;letter-spacing:.12em;
+    background:linear-gradient(90deg,var(--theme-light),var(--violet));
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    text-align:center;
+  }
+  .boot-hr{
+    width:min(420px,70vw);height:2px;margin:18px 0 26px;
+    background:linear-gradient(90deg,transparent,var(--theme),var(--violet),transparent);
+  }
+  .boot-sync{
+    font-size:.9rem;letter-spacing:.25em;color:var(--theme-light);
+    animation:blink 1.1s ease-in-out infinite;
+  }
+  .boot-version{
+    margin-top:10px;font-size:.72rem;letter-spacing:.2em;color:var(--muted);
+  }
+  @keyframes blink{0%,100%{opacity:1;}50%{opacity:.15;}}
+
+  /* ===== ACTIVATION ===== */
+  #activationScreen{
+    position:fixed;inset:0;z-index:40;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    background:radial-gradient(circle at 50% 40%, #061a12 0%, #020504 75%);
+    text-align:center;padding:20px;
+  }
+  .activate-btn{
+    margin-top:34px;padding:16px 38px;font-size:1.05rem;letter-spacing:.08em;
+    background:linear-gradient(90deg,var(--theme-dark),var(--theme));
+    color:#eafff5;border:1px solid var(--theme-light);border-radius:8px;
+    cursor:pointer;font-weight:600;
+    box-shadow:0 0 22px rgba(16,185,129,.45);
+    transition:transform .15s ease, box-shadow .15s ease;
+  }
+  .activate-btn:hover{transform:translateY(-2px);box-shadow:0 0 32px rgba(16,185,129,.65);}
+  .activate-btn:active{transform:translateY(0);}
+  .activate-hint{margin-top:14px;font-size:.75rem;letter-spacing:.2em;color:var(--muted);}
+
+  /* ===== APP SHELL ===== */
+  #app{min-height:100vh;display:flex;flex-direction:column;}
+  header.topbar{
+    display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;
+    padding:12px 18px;border-bottom:1px solid var(--border);background:var(--panel);
+  }
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.06em;}
+  .brand .dot{width:9px;height:9px;border-radius:50%;background:var(--theme);box-shadow:0 0 8px var(--theme);}
+  #apiKeyInput{
+    background:var(--panel2);border:1px solid var(--border);color:var(--text);
+    padding:8px 10px;border-radius:6px;font-size:.8rem;width:min(320px,60vw);
+  }
+  #apiKeyInput::placeholder{color:var(--muted);}
+
+  main.stage{
+    flex:1;display:flex;flex-direction:column;align-items:center;
+    padding:26px 16px 10px;gap:14px;
+  }
+  #orbWrap{position:relative;width:190px;height:190px;display:flex;align-items:center;justify-content:center;}
+  .ring{
+    position:absolute;border-radius:50%;border:1px solid var(--theme);opacity:0;
+  }
+  .orb{
+    width:150px;height:150px;border-radius:50%;cursor:pointer;position:relative;z-index:2;
+    background:radial-gradient(circle at 35% 30%, var(--theme-light), var(--theme) 55%, var(--theme-dark) 100%);
+    box-shadow:0 0 50px rgba(16,185,129,.55), inset 0 0 30px rgba(255,255,255,.18);
+    transition:box-shadow .3s ease;
+  }
+  .orb.idle{animation:pulseSlow 3s ease-in-out infinite;}
+  .orb.listening{animation:pulseWave 1.1s ease-in-out infinite;box-shadow:0 0 70px rgba(16,185,129,.8);}
+  .orb.thinking{animation:pulseFast .55s ease-in-out infinite;box-shadow:0 0 70px rgba(139,92,246,.75);}
+  .orb.speaking{animation:pulseSoft 1.5s ease-in-out infinite;box-shadow:0 0 60px rgba(45,212,255,.6);}
+  .orb.blocked{
+    background:radial-gradient(circle at 35% 30%, #6b7280, #3f4551 55%, #23262c 100%);
+    box-shadow:0 0 26px rgba(251,191,36,.35), inset 0 0 20px rgba(0,0,0,.35);
+    animation:pulseBlocked 2.2s ease-in-out infinite;
+  }
+  @keyframes pulseSlow{0%,100%{transform:scale(1);}50%{transform:scale(1.045);}}
+  @keyframes pulseWave{0%,100%{transform:scale(1);}25%{transform:scale(1.12);}50%{transform:scale(.95);}75%{transform:scale(1.08);}}
+  @keyframes pulseFast{0%,100%{transform:scale(1);}50%{transform:scale(1.16);}}
+  @keyframes pulseSoft{0%,100%{transform:scale(1);}50%{transform:scale(1.07);}}
+  @keyframes pulseBlocked{0%,100%{opacity:.75;}50%{opacity:.45;}}
+  .orb.listening ~ .ring, #orbWrap.st-listening .ring{animation:ringOut 1.6s ease-out infinite;}
+  #orbWrap.st-speaking .ring{animation:ringOut 2s ease-out infinite;}
+  @keyframes ringOut{0%{width:150px;height:150px;opacity:.6;}100%{width:230px;height:230px;opacity:0;}}
+
+  #statusText{font-size:.78rem;letter-spacing:.2em;color:var(--muted);text-transform:uppercase;}
+  #statusText.blocked-text{color:#fbbf24;}
+  #assistantName{font-size:1.3rem;font-weight:700;letter-spacing:.05em;
+    background:linear-gradient(90deg,var(--theme-light),var(--violet));
+    -webkit-background-clip:text;background-clip:text;color:transparent;}
+
+  .convo{width:min(560px,92vw);text-align:center;min-height:52px;}
+  .convo .line{font-size:.9rem;margin:4px 0;color:var(--muted);}
+  .convo .line.you{color:var(--theme-light);}
+  .convo .line.assist{color:var(--text);font-weight:500;}
+
+  .controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center;}
+  .iconBtn{
+    background:var(--panel2);border:1px solid var(--border);color:var(--text);
+    width:44px;height:44px;border-radius:50%;cursor:pointer;font-size:1.1rem;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .iconBtn:hover{border-color:var(--theme);}
+  #textInputRow{display:flex;gap:8px;width:min(560px,92vw);}
+  #textInput{
+    flex:1;background:var(--panel2);border:1px solid var(--border);color:var(--text);
+    padding:10px 12px;border-radius:8px;font-size:.9rem;
+  }
+  #textInput::placeholder{color:var(--muted);}
+
+  /* ===== SECOND BRAIN ===== */
+  section.brain{width:100%;border-top:1px solid var(--border);margin-top:18px;padding:18px 16px 40px;background:var(--panel);}
+  .brain-header{
+    max-width:1100px;margin:0 auto 14px;display:flex;flex-wrap:wrap;gap:10px;
+    align-items:center;justify-content:space-between;
+  }
+  .brain-title{font-weight:700;letter-spacing:.04em;}
+  .brain-sub{font-size:.78rem;color:var(--muted);margin-top:2px;}
+  .brain-right{display:flex;align-items:center;gap:10px;font-size:.82rem;color:var(--muted);}
+  .brain-right button{
+    background:var(--panel2);border:1px solid var(--border);color:var(--text);
+    width:34px;height:34px;border-radius:8px;cursor:pointer;font-size:1rem;
+  }
+  .brain-right button:hover{border-color:var(--theme);}
+  #graphContainer{max-width:1100px;margin:0 auto;width:100%;}
+  #graphContainer svg{width:100%;height:auto;display:block;}
+
+  .edge{fill:none;stroke:url(#edgeGrad);stroke-width:1.4;opacity:.5;stroke-dasharray:6 7;animation:dashmove 1.4s linear infinite;}
+  @keyframes dashmove{to{stroke-dashoffset:-26;}}
+  .ray{stroke-width:1;opacity:.22;}
+  .node-ring{animation:breathe 3s ease-in-out infinite;transform-box:fill-box;transform-origin:center;}
+  @keyframes breathe{0%,100%{transform:scale(1);opacity:.55;}50%{transform:scale(1.28);opacity:.1;}}
+  .core{animation:corePulse 2.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center;}
+  .core-ring{animation:breathe 2.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center;}
+  @keyframes corePulse{0%,100%{transform:scale(1);}50%{transform:scale(1.09);}}
+  .node{cursor:pointer;}
+  .node-core{transition:filter .2s ease;}
+  .node:hover .node-core{filter:brightness(1.35);}
+  .node-label{fill:#cfe9df;font-size:12px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;pointer-events:none;}
+  .core-emoji{font-size:26px;pointer-events:none;}
+  .node.flash-once .node-core{animation:flashPulse .5s ease-out 3;}
+  @keyframes flashPulse{0%{filter:brightness(1);}50%{filter:brightness(2.4);}100%{filter:brightness(1);}}
+
+  #legend{max-width:1100px;margin:16px auto 0;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;}
+  .legend-items{display:flex;flex-wrap:wrap;gap:12px;font-size:.78rem;color:var(--muted);}
+  .legend-item{display:flex;align-items:center;gap:6px;}
+  .legend-item .dot{width:9px;height:9px;border-radius:50%;display:inline-block;}
+  .legend-status{font-size:.78rem;color:var(--theme-light);}
+
+  /* ===== MODAL ===== */
+  #noteModal{position:fixed;inset:0;background:rgba(2,6,4,.75);z-index:60;display:flex;align-items:center;justify-content:center;padding:16px;}
+  .modal-box{background:var(--panel2);border:1px solid var(--border);border-radius:12px;padding:20px;width:min(420px,100%);}
+  .modal-box h3{margin:0 0 14px;font-size:1rem;}
+  .modal-box label{display:block;font-size:.75rem;color:var(--muted);margin:10px 0 4px;}
+  .modal-box input, .modal-box select, .modal-box textarea{
+    width:100%;background:var(--panel);border:1px solid var(--border);color:var(--text);
+    padding:9px 10px;border-radius:6px;font-size:.88rem;font-family:inherit;
+  }
+  .modal-box textarea{min-height:90px;resize:vertical;}
+  .modal-actions{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap;}
+  .modal-actions button{
+    flex:1;padding:10px;border-radius:6px;border:1px solid var(--border);cursor:pointer;font-size:.85rem;
+  }
+  .btn-save{background:var(--theme);color:#04140d;border-color:var(--theme);font-weight:600;}
+  .btn-delete{background:#3a0f14;color:#ff9797;border-color:#5e1a22;}
+  .btn-cancel{background:var(--panel);color:var(--text);}
+
+  #errorBanner{
+    max-width:560px;margin:0 auto;color:#ffb4b4;font-size:.8rem;text-align:center;min-height:16px;
+  }
+
+  /* ===== HEADER EXTRAS (upgrade) ===== */
+  .headerBtn{
+    background:var(--panel2);border:1px solid var(--border);color:var(--text);
+    width:38px;height:38px;border-radius:8px;cursor:pointer;font-size:1.05rem;
+    display:flex;align-items:center;justify-content:center;flex-shrink:0;
+  }
+  .headerBtn:hover{border-color:var(--theme);}
+  .header-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;}
+
+  .hud-badges{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;min-height:1px;}
+  .hud-badge{
+    display:flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--border);
+    padding:4px 10px;border-radius:999px;font-size:.72rem;color:var(--muted);letter-spacing:.05em;
+    cursor:pointer;
+  }
+  .hud-badge.on{border-color:var(--theme);color:var(--theme-light);}
+  .hud-badge .num{font-weight:700;color:var(--text);}
+
+  /* ===== MÓDULOS (agenda / e-mails / notícias / digest) ===== */
+  section.modules{width:100%;border-top:1px solid var(--border);padding:18px 16px 6px;background:var(--panel);}
+  .modules-tabs{max-width:1100px;margin:0 auto 14px;display:flex;gap:8px;flex-wrap:wrap;}
+  .tab-btn{
+    background:var(--panel2);border:1px solid var(--border);color:var(--muted);
+    padding:9px 16px;border-radius:8px;cursor:pointer;font-size:.82rem;letter-spacing:.03em;
+    display:flex;align-items:center;gap:7px;font-family:inherit;
+  }
+  .tab-btn.active{border-color:var(--theme);color:var(--theme-light);background:rgba(16,185,129,.08);}
+  .tab-btn .badge{
+    background:var(--theme);color:#04140d;font-weight:700;border-radius:999px;
+    padding:1px 7px;font-size:.68rem;
+  }
+  .panel{max-width:1100px;margin:0 auto;padding-bottom:22px;animation:panelIn .35s ease;}
+  @keyframes panelIn{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:translateY(0);}}
+  .panel-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;gap:10px;flex-wrap:wrap;}
+  .panel-title{font-weight:700;letter-spacing:.03em;}
+  .miniBtn{
+    background:var(--panel2);border:1px solid var(--border);color:var(--text);
+    padding:7px 12px;border-radius:8px;cursor:pointer;font-size:.78rem;font-family:inherit;
+  }
+  .miniBtn:hover{border-color:var(--theme);}
+  .panel-body{font-size:.88rem;}
+  .empty-hint{color:var(--muted);font-size:.82rem;padding:14px 0;}
+  .antenna-offline{
+    color:#fbbf24;background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.3);
+    padding:10px 14px;border-radius:8px;font-size:.8rem;margin-bottom:12px;
+  }
+  .antenna-offline code{background:rgba(0,0,0,.3);padding:1px 6px;border-radius:4px;}
+
+  /* -- Agenda -- */
+  .agenda-daygroup{margin-bottom:16px;}
+  .agenda-daylabel{
+    font-size:.72rem;letter-spacing:.15em;color:var(--muted);text-transform:uppercase;
+    margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid var(--border);
+  }
+  .agenda-event{
+    display:flex;gap:10px;padding:8px 0;align-items:flex-start;
+  }
+  .agenda-dot{width:9px;height:9px;border-radius:50%;margin-top:5px;flex-shrink:0;}
+  .agenda-time{font-size:.78rem;color:var(--theme-light);min-width:52px;font-family:"SFMono-Regular",Consolas,monospace;}
+  .agenda-info{flex:1;}
+  .agenda-summary{font-size:.88rem;}
+  .agenda-location{font-size:.74rem;color:var(--muted);margin-top:2px;}
+  .agenda-countdown{
+    font-size:.7rem;color:var(--theme-light);background:rgba(16,185,129,.1);
+    padding:2px 8px;border-radius:999px;margin-left:6px;
+  }
+  .agenda-cal-error{color:#ffb4b4;font-size:.78rem;padding:6px 0;}
+
+  /* -- E-mails -- */
+  .email-bucket{margin-bottom:16px;}
+  .email-bucket-title{
+    font-size:.75rem;letter-spacing:.12em;text-transform:uppercase;margin-bottom:8px;
+    display:flex;align-items:center;gap:8px;cursor:pointer;
+  }
+  .email-bucket-title.acao{color:var(--theme-light);}
+  .email-bucket-title.info{color:var(--muted);}
+  .email-bucket-title.ruido{color:var(--muted);opacity:.7;}
+  .email-bucket-body.collapsed{display:none;}
+  .email-item{
+    display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--border);cursor:pointer;
+  }
+  .email-item:last-child{border-bottom:none;}
+  .email-dot{width:8px;height:8px;border-radius:50%;margin-top:6px;flex-shrink:0;}
+  .email-main{flex:1;min-width:0;}
+  .email-from{font-size:.82rem;font-weight:600;}
+  .email-summary{font-size:.8rem;color:var(--muted);margin-top:2px;}
+  .email-snippet{font-size:.76rem;color:var(--muted);margin-top:6px;display:none;white-space:pre-wrap;}
+  .email-item.expanded .email-snippet{display:block;}
+  .email-time{font-size:.7rem;color:var(--muted);white-space:nowrap;}
+  .email-local-tag{font-size:.66rem;color:var(--muted);opacity:.7;}
+
+  /* -- Notícias -- */
+  .news-topic{margin-bottom:18px;}
+  .news-topic-title{
+    font-size:.75rem;letter-spacing:.12em;text-transform:uppercase;color:var(--theme-light);
+    margin-bottom:8px;
+  }
+  .news-item{padding:7px 0;border-bottom:1px solid var(--border);}
+  .news-item:last-child{border-bottom:none;}
+  .news-item a{color:var(--text);text-decoration:none;font-size:.86rem;}
+  .news-item a:hover{color:var(--theme-light);}
+  .news-meta{font-size:.72rem;color:var(--muted);margin-top:2px;}
+
+  /* -- Digest -- */
+  .digest-box{
+    background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:18px;
+    white-space:pre-wrap;font-size:.92rem;line-height:1.6;
+  }
+  .digest-meta{font-size:.72rem;color:var(--muted);margin-top:10px;}
+
+  /* ===== SETTINGS MODAL ===== */
+  .settings-box{width:min(560px,100%);max-height:85vh;overflow-y:auto;}
+  .settings-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;}
+  .stab-btn{
+    background:var(--panel);border:1px solid var(--border);color:var(--muted);
+    padding:7px 12px;border-radius:6px;cursor:pointer;font-size:.78rem;font-family:inherit;
+  }
+  .stab-btn.active{border-color:var(--theme);color:var(--theme-light);}
+  .stab-panel{display:flex;flex-direction:column;gap:6px;}
+  .settings-hint{font-size:.74rem;color:var(--muted);line-height:1.5;margin:4px 0;}
+  .settings-hint.warn{color:#fbbf24;}
+  .switch-row{display:flex;align-items:center;gap:8px;font-size:.85rem;margin:10px 0;cursor:pointer;}
+  .settings-box select, .settings-box input[type=text], .settings-box input[type=password]{
+    width:100%;background:var(--panel);border:1px solid var(--border);color:var(--text);
+    padding:9px 10px;border-radius:6px;font-size:.85rem;font-family:inherit;margin:4px 0 10px;
+  }
+  .addBtn{
+    background:var(--panel);border:1px dashed var(--border);color:var(--theme-light);
+    padding:9px;border-radius:6px;cursor:pointer;font-size:.82rem;margin-top:6px;font-family:inherit;
+  }
+  .addBtn:hover{border-color:var(--theme);}
+  .config-card{
+    background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:8px;
+  }
+  .config-card-row{display:flex;gap:6px;margin-bottom:6px;}
+  .config-card-row input, .config-card-row select{margin:0 !important;flex:1;min-width:0;}
+  .config-card-row input[type=color]{flex:0 0 44px;padding:2px !important;}
+  .config-card .removeBtn{
+    background:#3a0f14;color:#ff9797;border:1px solid #5e1a22;border-radius:6px;
+    width:32px;flex:0 0 32px;cursor:pointer;
+  }
+
+  @media(max-width:640px){
+    .orb{width:120px;height:120px;}
+    #orbWrap{width:150px;height:150px;}
+    @keyframes ringOut{0%{width:120px;height:120px;opacity:.6;}100%{width:190px;height:190px;opacity:0;}}
+    #apiKeyInput{width:100%;}
+  }
+</style>
+</head>
+<body>
+
+  <div id="bootScreen">
+    <div class="boot-title mono">JÉFTE</div>
+    <div class="boot-hr"></div>
+    <div class="boot-sync mono">SINCRONIZANDO DADOS...</div>
+    <div class="boot-version mono">v5.0 · REBUILD</div>
+  </div>
+
+  <div id="activationScreen" class="hidden">
+    <div class="boot-title mono">JÉFTE</div>
+    <button class="activate-btn mono" id="activateBtn">► ATIVAR SISTEMA</button>
+    <div class="activate-hint mono">CLIQUE PARA INICIAR</div>
+  </div>
+
+  <div id="app" class="hidden">
+    <header class="topbar">
+      <div class="brand"><span class="dot"></span> JÉFTE</div>
+      <div class="header-right">
+        <input type="password" id="apiKeyInput" placeholder="Cole sua chave da API Anthropic (console.anthropic.com)">
+        <button class="headerBtn" id="gearBtn" title="Configurações">⚙</button>
+      </div>
+    </header>
+
+    <main class="stage">
+      <div id="orbWrap">
+        <div class="ring"></div>
+        <div class="ring" style="animation-delay:.6s"></div>
+        <div class="orb idle" id="orb"></div>
+      </div>
+      <div id="assistantName">JÉFTE</div>
+      <div id="statusText">OCIOSO</div>
+
+      <div class="convo">
+        <div class="line you" id="userLine"></div>
+        <div class="line assist" id="assistantLine">Sistemas prontos.</div>
+      </div>
+
+      <div id="errorBanner"></div>
+
+      <div class="hud-badges" id="hudBadges"></div>
+
+      <div class="controls">
+        <button class="iconBtn" id="micBtn" title="Ativar escuta">🎙️</button>
+        <button class="iconBtn" id="stopBtn" title="Interromper fala">⏹️</button>
+      </div>
+
+      <div id="textInputRow">
+        <input type="text" id="textInput" placeholder="ou digite e tecle Enter">
+      </div>
+    </main>
+
+    <section class="modules" id="modulesSection">
+      <div class="modules-tabs">
+        <button class="tab-btn active" data-panel="agenda" type="button">📅 AGENDA</button>
+        <button class="tab-btn" data-panel="emails" type="button">📧 E-MAILS <span class="badge hidden" id="emailActionBadge">0</span></button>
+        <button class="tab-btn" data-panel="noticias" type="button">📰 NOTÍCIAS</button>
+        <button class="tab-btn" data-panel="digest" type="button">☀️ DIGEST</button>
+      </div>
+
+      <div class="panel" id="panel-agenda" data-panel="agenda">
+        <div class="panel-header">
+          <div class="panel-title">Central de Agenda</div>
+          <button class="miniBtn" id="agendaRefreshBtn">↻ atualizar</button>
+        </div>
+        <div id="agendaContent" class="panel-body"><div class="empty-hint">Carregando…</div></div>
+      </div>
+
+      <div class="panel hidden" id="panel-emails" data-panel="emails">
+        <div class="panel-header">
+          <div class="panel-title">Central de E-mails</div>
+          <button class="miniBtn" id="emailsRefreshBtn">↻ atualizar</button>
+        </div>
+        <div id="emailsContent" class="panel-body"><div class="empty-hint">Carregando…</div></div>
+      </div>
+
+      <div class="panel hidden" id="panel-noticias" data-panel="noticias">
+        <div class="panel-header">
+          <div class="panel-title">Radar de Notícias</div>
+          <button class="miniBtn" id="newsRefreshBtn">↻ atualizar</button>
+        </div>
+        <div id="newsContent" class="panel-body"><div class="empty-hint">Carregando…</div></div>
+      </div>
+
+      <div class="panel hidden" id="panel-digest" data-panel="digest">
+        <div class="panel-header">
+          <div class="panel-title">Morning Digest</div>
+          <button class="miniBtn" id="digestNowBtn">☀️ Gerar agora</button>
+        </div>
+        <div id="digestContent" class="panel-body">
+          <div class="empty-hint">Diga "acorda jefte, bom dia", clique em "Gerar agora", ou ative o sistema pela primeira vez no dia.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="brain">
+      <div class="brain-header">
+        <div>
+          <div class="brain-title">🧠 SECOND BRAIN</div>
+          <div class="brain-sub">O contexto vivo que personaliza cada resposta do Jéfte</div>
+        </div>
+        <div class="brain-right">
+          <span id="sbCounts">0 notas · 0 áreas</span>
+          <button id="addNoteBtn" title="Nova nota">+</button>
+          <button id="reloadBtn" title="Recarregar grafo">⟳</button>
+        </div>
+      </div>
+      <div id="graphContainer"></div>
+      <div id="legend"></div>
+    </section>
+  </div>
+
+  <div id="noteModal" class="hidden">
+    <div class="modal-box">
+      <h3 id="modalTitle">Editar Nota</h3>
+      <label>Título</label>
+      <input type="text" id="editTitle" maxlength="40">
+      <label>Área</label>
+      <select id="editArea"></select>
+      <label>Conteúdo</label>
+      <textarea id="editBody"></textarea>
+      <div class="modal-actions">
+        <button class="btn-cancel" id="cancelEditBtn">Cancelar</button>
+        <button class="btn-delete" id="deleteNoteBtn">Excluir</button>
+        <button class="btn-save" id="saveNoteBtn">Salvar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="settingsModal" class="hidden">
+    <div class="modal-box settings-box">
+      <h3>⚙ Configurações</h3>
+      <div class="settings-tabs">
+        <button class="stab-btn active" data-stab="motor" type="button">Motor</button>
+        <button class="stab-btn" data-stab="agenda" type="button">Agendas</button>
+        <button class="stab-btn" data-stab="emails" type="button">E-mails</button>
+        <button class="stab-btn" data-stab="noticias" type="button">Notícias</button>
+      </div>
+
+      <div class="stab-panel" data-stab="motor">
+        <label>Nível do cérebro</label>
+        <select id="modelSelect">
+          <option value="claude-haiku-4-5">Econômico — claude-haiku-4-5</option>
+          <option value="claude-sonnet-5">Equilibrado — claude-sonnet-5</option>
+          <option value="claude-opus-4-8">Máximo — claude-opus-4-8</option>
+        </select>
+        <label class="switch-row"><input type="checkbox" id="economyToggle"> Modo economia ativado</label>
+        <div class="settings-hint">Antena: <span id="antennaStatus">verificando…</span></div>
+      </div>
+
+      <div class="stab-panel hidden" data-stab="agenda">
+        <div class="settings-hint">Google Agenda no computador → ⚙ Configurações → clique na agenda na lista à esquerda → "Integrar agenda" → copie o "Endereço secreto em formato iCal".</div>
+        <div class="settings-hint warn">Este link dá acesso de leitura à sua agenda. Fica salvo só no seu navegador e nunca é enviado pra IA.</div>
+        <div id="calendarList"></div>
+        <button class="addBtn" id="addCalendarBtn" type="button">+ adicionar agenda</button>
+      </div>
+
+      <div class="stab-panel hidden" data-stab="emails">
+        <div class="settings-hint">(a) Ative a verificação em 2 etapas em myaccount.google.com/security — sem ela o campo de senha de app nem aparece. (b) Depois vá em myaccount.google.com/apppasswords, crie um app "Jéfte" e copie a senha de 16 letras.</div>
+        <div class="settings-hint warn">Sua senha de app fica salva só no seu navegador e viaja apenas até a antena local e o seu provedor. Pra triagem, remetente/assunto/trecho vão pra API da Anthropic. O Jéfte só LÊ: nunca envia, responde, apaga ou marca nada.</div>
+        <div id="emailList"></div>
+        <button class="addBtn" id="addEmailBtn" type="button">+ adicionar conta</button>
+      </div>
+
+      <div class="stab-panel hidden" data-stab="noticias">
+        <label>Assuntos (separados por vírgula)</label>
+        <input type="text" id="newsTopicsInput" placeholder="tecnologia, economia">
+        <button class="addBtn" id="saveTopicsBtn" type="button">Salvar assuntos</button>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn-cancel" id="closeSettingsBtn">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ============================================================
+     CONFIG / SECOND BRAIN (respostas da entrevista embutidas)
+  ============================================================ */
+  var CONFIG = {
+    name: "Jéfte",
+    address: "chefe",
+    themeColor: "verde",
+    persona: "descontraido",
+    wakeWord: "acorda jefte",
+    voiceGender: "masculina",
+    model: "claude-sonnet-5"
+  };
+
+  var AREA = {
+    metas:      { label:"Metas",       color:"#fbbf24" },
+    trabalho:   { label:"Carreira",    color:"#ff5547" },
+    projetos:   { label:"Projetos",    color:"#8b7cff" },
+    financas:   { label:"Finanças",    color:"#f7931a" },
+    aprendizado:{ label:"Aprendizado", color:"#2dd4ff" },
+    saude:      { label:"Saúde",       color:"#10b981" },
+    relacoes:   { label:"Relações",    color:"#ec4899" },
+    meta:       { label:"Sobre Você",  color:"#8a90a6" }
+  };
+  var AREA_ORDER = ["meta","metas","trabalho","projetos","financas","aprendizado","saude","relacoes"];
+
+  var NOTES = [
+    { id:"perfil",       area:"meta",       title:"Perfil",           body:"Rogério Castro, 38 anos, casado com a Maria, pai da Laura. Mora em Santana, São Paulo/SP. Gerente de produtos na Yuny." },
+    { id:"relogios",     area:"meta",       title:"Relógios",         body:"Viciado em relógios — colecionador e apaixonado pelo assunto." },
+    { id:"geek",         area:"meta",       title:"Cultura Geek",     body:"Fã de cultura geek." },
+    { id:"japao",        area:"meta",       title:"Cultura Japonesa", body:"Apaixonado por cultura japonesa." },
+    { id:"carros",       area:"meta",       title:"Carros 2000s",     body:"Gosta de carros dos anos 2000." },
+    { id:"historia",     area:"meta",       title:"História",         body:"Apaixonado por história." },
+    { id:"mitologia",    area:"meta",       title:"Mitologia",        body:"Fã de mitologias grega, nórdica e iorubá." },
+    { id:"ifa",          area:"meta",       title:"Ifá",              body:"Praticante do Ifá." },
+
+    { id:"meta_lancamento",  area:"metas", title:"Lançamento Quaddra",   body:"Meta de curto prazo (3-6 meses): fazer um excelente lançamento do Quaddra Jesuíno." },
+    { id:"meta_estabilidade",area:"metas", title:"Estabilidade Financeira", body:"Meta de curto prazo: trazer estabilidade financeira pra Maria e Laura." },
+    { id:"meta_negocio",     area:"metas", title:"Negócio Próprio",      body:"Meta de longo prazo (1-3 anos): talvez começar o próprio negócio." },
+
+    { id:"yuny", area:"trabalho", title:"Yuny", body:"Trabalha na incorporadora Yuny como gerente de produtos, responsável pelos projetos de luxo, linha Quaddra." },
+
+    { id:"quaddra", area:"projetos", title:"Quaddra Jesuíno", body:"Foco exclusivo atual — projeto de luxo da Yuny, linha Quaddra." },
+
+    { id:"fin_i30",          area:"financas", title:"Consertar i30",     body:"Objetivo financeiro: arrumar o i30." },
+    { id:"fin_civic",        area:"financas", title:"Comprar Civic 2008",body:"Objetivo financeiro: comprar um Civic 2008." },
+    { id:"fin_carro_esposa", area:"financas", title:"Carro da Esposa",   body:"Objetivo financeiro: trocar o carro da Maria." },
+    { id:"fin_reserva",      area:"financas", title:"Reserva 100k",      body:"Objetivo financeiro: ter 100 mil guardados como reserva de segurança." },
+
+    { id:"aprendizado_geral", area:"aprendizado", title:"Leitura Eclética", body:"Lê de tudo que gera interesse: IA, história, filosofia — um pouco de cada." },
+
+    { id:"sono",         area:"saude", title:"Sono",         body:"Sono péssimo." },
+    { id:"treino",       area:"saude", title:"Treino",       body:"Não treina atualmente." },
+    { id:"alimentacao",  area:"saude", title:"Alimentação",  body:"Alimentação péssima." },
+    { id:"condicoes",    area:"saude", title:"Condições",    body:"Pequenas alterações em colesterol, pressão e diabetes — nada preocupante." },
+
+    { id:"maria",  area:"relacoes", title:"Maria",  body:"Esposa de Rogério." },
+    { id:"laura",  area:"relacoes", title:"Laura",  body:"Filha de Rogério." },
+    { id:"amigos", area:"relacoes", title:"Amigos", body:"Amigos quase nulos. \"Eu, a Maria e a Laura contra o mundo.\"" }
+  ];
+
+  var REL = [
+    ["perfil","yuny"],["perfil","quaddra"],["perfil","maria"],["perfil","laura"],
+    ["perfil","relogios"],["perfil","geek"],["perfil","japao"],["perfil","carros"],
+    ["perfil","historia"],["perfil","mitologia"],["perfil","ifa"],["perfil","sono"],
+    ["perfil","aprendizado_geral"],
+    ["yuny","quaddra"],["yuny","meta_lancamento"],
+    ["quaddra","meta_lancamento"],["quaddra","meta_negocio"],
+    ["meta_estabilidade","maria"],["meta_estabilidade","laura"],["meta_estabilidade","fin_reserva"],
+    ["meta_estabilidade","fin_civic"],["meta_estabilidade","fin_carro_esposa"],["meta_estabilidade","fin_i30"],
+    ["meta_negocio","aprendizado_geral"],
+    ["mitologia","ifa"],["mitologia","historia"],
+    ["geek","japao"],["relogios","carros"],
+    ["maria","laura"],["maria","amigos"],["laura","amigos"],
+    ["fin_carro_esposa","maria"],
+    ["sono","treino"],["treino","alimentacao"],["alimentacao","condicoes"],["sono","condicoes"],
+    ["aprendizado_geral","historia"],
+    ["meta_lancamento","meta_estabilidade"]
+  ];
+
+  /* ============================================================
+     ESTADO GERAL
+  ============================================================ */
+  var recognition = null;
+  var listening = false;
+  var busy = false;         // true enquanto pensa OU fala
+  var activated = false;    // wake word já detectada, esperando comando
+  var micBlocked = false;   // true depois de erro "not-allowed" — para de tentar reiniciar sozinho
+  var micWarningSpoken = false; // evita falar o aviso de microfone repetidamente
+  var restartAttempts = 0;  // conta reinícios muito rápidos seguidos (loop de erro)
+  var lastRestartTime = 0;
+  var history = [];         // histórico da sessão pra API
+  var voices = [];
+  var chosenVoice = null;
+  var currentEdgesData = [];
+  var pulses = [];
+  var editingId = null;
+
+  /* ============================================================
+     HELPERS
+  ============================================================ */
+  function normalize(s){
+    return (s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"")
+      .replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
+  }
+  function escapeHtml(str){
+    return String(str).replace(/[&<>"']/g, function(c){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c];
+    });
+  }
+  function slug(s){
+    var base = normalize(s).replace(/\s+/g,"-").slice(0,24);
+    return (base || "nota") + "-" + Math.random().toString(36).slice(2,6);
+  }
+
+  /* ============================================================
+     PERSISTÊNCIA
+  ============================================================ */
+  function saveNotesToStorage(){
+    try{ localStorage.setItem("jarvis_notes", JSON.stringify(NOTES)); }
+    catch(e){ /* localStorage indisponível neste contexto (ex: file:// restrito) — notas seguem valendo só nesta sessão */ }
+  }
+  function loadNotesFromStorage(){
+    var raw = null;
+    try{ raw = localStorage.getItem("jarvis_notes"); }catch(e){ raw = null; }
+    if(raw){
+      try{
+        var parsed = JSON.parse(raw);
+        if(Array.isArray(parsed) && parsed.length){
+          NOTES.length = 0;
+          parsed.forEach(function(n){ NOTES.push(n); });
+        }
+      }catch(e){ /* mantém default */ }
+    } else {
+      saveNotesToStorage();
+    }
+  }
+
+  // Chave da API: guarda também em memória (variável JS) além do localStorage.
+  // Em alguns contextos (ex: abrir o HTML direto como file://, modo privado,
+  // políticas de navegador) o localStorage pode falhar silenciosamente ou nem
+  // estar disponível — a cópia em memória garante que a chave continue valendo
+  // enquanto a aba ficar aberta, mesmo que a gravação em disco não funcione.
+  var apiKeyMemory = "";
+  function getStoredKey(){
+    try{
+      var v = localStorage.getItem("anthropic_key");
+      if(v){ apiKeyMemory = v; return v.trim(); }
+    }catch(e){ /* localStorage indisponível */ }
+    return (apiKeyMemory || "").trim();
+  }
+  function setStoredKey(v){
+    apiKeyMemory = v || "";
+    try{ localStorage.setItem("anthropic_key", v || ""); }
+    catch(e){ /* segue valendo em memória nesta sessão */ }
+  }
+
+  /* ============================================================
+     PERSONALIDADE / SYSTEM PROMPT
+  ============================================================ */
+  function personaDescription(){
+    var map = {
+      formal_britanico: "um mordomo extremamente educado, formal e britânico, com vocabulário refinado mas sempre direto",
+      descontraido: "descontraído, caloroso e informal, como um parceiro próximo que fala de boa, usa gírias com naturalidade mas é sempre útil e atencioso",
+      sarcastico: "sarcástico, com humor ácido e comentários espertos, mas no fundo leal e sempre disposto a ajudar de verdade"
+    };
+    return map[CONFIG.persona] || map.formal_britanico;
+  }
+
+  function buildBrainText(){
+    var out = "";
+    AREA_ORDER.forEach(function(key){
+      var notesArea = NOTES.filter(function(n){ return n.area === key; });
+      if(!notesArea.length) return;
+      out += "\n" + AREA[key].label + ":\n";
+      notesArea.forEach(function(n){ out += "- " + n.title + ": " + n.body + "\n"; });
+    });
+    return out.trim();
+  }
+
+  function buildSystemPrompt(){
+    return "Você é " + CONFIG.name + ", o assistente de voz pessoal do " + CONFIG.address + ". " +
+      "Sua personalidade é " + personaDescription() + ". Sempre trate o usuário como \"" + CONFIG.address + "\".\n\n" +
+      "Regra de resposta: responda SEMPRE em português do Brasil, em formato falado e natural, com no máximo 2 a 4 frases curtas. " +
+      "Nunca use markdown, listas, emojis ou asteriscos. A resposta vai ser lida em voz alta, então escreva como fala.\n\n" +
+      "SECOND BRAIN do " + CONFIG.address + " — use este contexto pra personalizar TODA resposta, mencionando detalhes relevantes quando fizer sentido:\n" +
+      buildBrainText() + "\n\n" +
+      "Protocolo de memória viva: se o " + CONFIG.address + " contar algo novo e duradouro sobre a vida dele (uma meta, um projeto, o trabalho, finanças, aprendizado, saúde, relações ou informação pessoal geral) que ainda não está no second brain acima, termine sua resposta com uma linha adicional, exatamente neste formato: [[SAVE:area|titulo|texto]] — onde \"area\" é uma destas: metas, trabalho, projetos, financas, aprendizado, saude, relacoes, meta. Se já existir uma nota com esse título, ela será atualizada; senão nasce uma nova. Só inclua essa linha quando houver uma informação realmente nova, nunca repita o que já existe no second brain.";
+  }
+
+  /* ============================================================
+     MEMÓRIA VIVA — [[SAVE:area|titulo|texto]]
+  ============================================================ */
+  var SAVE_RE = /\[\[SAVE:([a-z_]+)\|([^|]+)\|([\s\S]+?)\]\]/;
+
+  function upsertNote(area, title, body){
+    if(!AREA[area]) area = "meta";
+    var existing = NOTES.find(function(n){ return n.title.toLowerCase() === title.toLowerCase(); });
+    if(existing){ existing.area = area; existing.body = body; return existing.id; }
+    var id = slug(title);
+    NOTES.push({ id:id, area:area, title:title, body:body });
+    return id;
+  }
+
+  function processSave(text){
+    var m = text.match(SAVE_RE);
+    if(!m) return text.trim();
+    var area = m[1].trim(), title = m[2].trim(), body = m[3].trim();
+    var savedId = upsertNote(area, title, body);
+    var clean = text.replace(SAVE_RE, "").trim();
+    saveNotesToStorage();
+    renderGraph();
+    flashNode(savedId);
+    return clean;
+  }
+
+  function flashNode(id){
+    setTimeout(function(){
+      var g = document.querySelector('.node[data-id="' + id + '"]');
+      if(g){
+        g.classList.add("flash-once");
+        setTimeout(function(){ g.classList.remove("flash-once"); }, 1700);
+      }
+    }, 60);
+  }
+
+  /* ============================================================
+     GRAFO NEURAL — SVG via innerHTML de uma DIV (não do <svg>)
+  ============================================================ */
+  function renderGraph(){
+    var container = document.getElementById("graphContainer");
+    var cx = 500, cy = 285, rx = 430, ry = 205;
+    var n = NOTES.length;
+    var positions = {};
+
+    NOTES.forEach(function(note, i){
+      var angle = (n ? (i / n) : 0) * Math.PI * 2 - Math.PI/2;
+      positions[note.id] = { x: cx + rx*Math.cos(angle), y: cy + ry*Math.sin(angle) };
+    });
+
+    var connCount = {};
+    NOTES.forEach(function(nt){ connCount[nt.id] = 0; });
+    REL.forEach(function(pair){
+      if(connCount[pair[0]] !== undefined) connCount[pair[0]]++;
+      if(connCount[pair[1]] !== undefined) connCount[pair[1]]++;
+    });
+
+    var edgesSvg = "", raysSvg = "", nodesSvg = "";
+    var edgesData = [];
+
+    REL.forEach(function(pair){
+      var pa = positions[pair[0]], pb = positions[pair[1]];
+      if(!pa || !pb) return;
+      var mx = (pa.x+pb.x)/2, my = (pa.y+pb.y)/2;
+      var ccx = mx + (cx-mx)*0.35, ccy = my + (cy-my)*0.35;
+      edgesSvg += '<path class="edge" d="M ' + pa.x.toFixed(1) + ' ' + pa.y.toFixed(1) +
+                  ' Q ' + ccx.toFixed(1) + ' ' + ccy.toFixed(1) + ' ' + pb.x.toFixed(1) + ' ' + pb.y.toFixed(1) + '"/>';
+      edgesData.push({ x1:pa.x, y1:pa.y, cx:ccx, cy:ccy, x2:pb.x, y2:pb.y });
+    });
+
+    NOTES.forEach(function(note){
+      var p = positions[note.id];
+      var info = AREA[note.area] || AREA.meta;
+      raysSvg += '<line class="ray" x1="'+cx+'" y1="'+cy+'" x2="'+p.x.toFixed(1)+'" y2="'+p.y.toFixed(1)+'" stroke="'+info.color+'"/>';
+    });
+
+    NOTES.forEach(function(note, i){
+      var p = positions[note.id];
+      var info = AREA[note.area] || AREA.meta;
+      var size = 15 + Math.min(connCount[note.id]||0, 8) * 2.4;
+      nodesSvg += '<g class="node" data-id="'+note.id+'" transform="translate('+p.x.toFixed(1)+','+p.y.toFixed(1)+')">' +
+        '<circle class="node-ring" r="'+(size+8)+'" fill="none" stroke="'+info.color+'" stroke-width="1.5" style="animation-delay:'+(i*0.12).toFixed(2)+'s"/>' +
+        '<circle class="node-core" r="'+size+'" fill="'+info.color+'"/>' +
+        '<text class="node-label" y="'+(size+17)+'" text-anchor="middle">'+escapeHtml(note.title)+'</text>' +
+        '</g>';
+    });
+
+    var svgString = '<svg viewBox="0 0 1000 560" xmlns="http://www.w3.org/2000/svg">' +
+      '<defs>' +
+        '<linearGradient id="edgeGrad" x1="0%" y1="0%" x2="100%" y2="100%">' +
+          '<stop offset="0%" stop-color="#8b5cf6"/><stop offset="100%" stop-color="#2dd4ff"/>' +
+        '</linearGradient>' +
+        '<radialGradient id="coreGrad" cx="40%" cy="35%" r="65%">' +
+          '<stop offset="0%" stop-color="#c4b5fd"/><stop offset="55%" stop-color="#8b5cf6"/><stop offset="100%" stop-color="#4c1d95"/>' +
+        '</radialGradient>' +
+        '<filter id="glow" x="-100%" y="-100%" width="300%" height="300%">' +
+          '<feGaussianBlur stdDeviation="8" result="blur"/>' +
+          '<feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>' +
+        '</filter>' +
+      '</defs>' +
+      '<g class="rays">'+raysSvg+'</g>' +
+      '<g class="edges">'+edgesSvg+'</g>' +
+      '<g class="pulses" id="pulseLayer"></g>' +
+      '<g class="core-group" transform="translate('+cx+','+cy+')">' +
+        '<circle class="core-ring" r="46" fill="none" stroke="#8b5cf6" stroke-width="2" opacity="0.5"/>' +
+        '<circle class="core" r="34" fill="url(#coreGrad)" filter="url(#glow)"/>' +
+        '<text class="core-emoji" y="9" text-anchor="middle">\u{1F9E0}</text>' +
+      '</g>' +
+      '<g class="nodes">'+nodesSvg+'</g>' +
+    '</svg>';
+
+    container.innerHTML = svgString;
+
+    var pulseLayer = document.getElementById("pulseLayer");
+    pulses = [];
+    var PULSE_COUNT = 12;
+    for(var i=0;i<PULSE_COUNT;i++){
+      var c = document.createElementNS("http://www.w3.org/2000/svg","circle");
+      c.setAttribute("r","3.2");
+      c.setAttribute("fill","#ffffff");
+      c.setAttribute("opacity","0");
+      pulseLayer.appendChild(c);
+      pulses.push({
+        el:c,
+        edgeIdx: edgesData.length ? Math.floor(Math.random()*edgesData.length) : -1,
+        t: Math.random(),
+        speed: 0.0025 + Math.random()*0.004
+      });
+    }
+    currentEdgesData = edgesData;
+
+    updateLegend();
+    updateCounts();
+    populateAreaSelect();
+  }
+
+  function animatePulses(){
+    requestAnimationFrame(animatePulses);
+    if(!currentEdgesData.length) return;
+    pulses.forEach(function(p){
+      if(p.edgeIdx < 0 || p.edgeIdx >= currentEdgesData.length){
+        p.edgeIdx = Math.floor(Math.random()*currentEdgesData.length);
+        p.t = 0;
+      }
+      var e = currentEdgesData[p.edgeIdx];
+      p.t += p.speed;
+      if(p.t >= 1){
+        p.t = 0;
+        p.edgeIdx = Math.floor(Math.random()*currentEdgesData.length);
+        e = currentEdgesData[p.edgeIdx];
+      }
+      var t = p.t;
+      var x = (1-t)*(1-t)*e.x1 + 2*(1-t)*t*e.cx + t*t*e.x2;
+      var y = (1-t)*(1-t)*e.y1 + 2*(1-t)*t*e.cy + t*t*e.y2;
+      var op = Math.sin(t*Math.PI);
+      p.el.setAttribute("cx", x.toFixed(1));
+      p.el.setAttribute("cy", y.toFixed(1));
+      p.el.setAttribute("opacity", op.toFixed(2));
+    });
+  }
+
+  function updateLegend(){
+    var present = [];
+    NOTES.forEach(function(n){ if(present.indexOf(n.area) === -1) present.push(n.area); });
+    var html = '<div class="legend-items">';
+    present.forEach(function(a){
+      var info = AREA[a] || AREA.meta;
+      html += '<span class="legend-item"><span class="dot" style="background:'+info.color+'"></span>'+escapeHtml(info.label)+'</span>';
+    });
+    html += '</div><div class="legend-status">✓ contexto injetado em todos os comandos do '+escapeHtml(CONFIG.name)+'</div>';
+    document.getElementById("legend").innerHTML = html;
+  }
+
+  function updateCounts(){
+    var areas = {};
+    NOTES.forEach(function(n){ areas[n.area] = true; });
+    document.getElementById("sbCounts").textContent = NOTES.length + " notas · " + Object.keys(areas).length + " áreas";
+  }
+
+  function populateAreaSelect(){
+    var sel = document.getElementById("editArea");
+    if(sel.options.length) return;
+    AREA_ORDER.forEach(function(key){
+      var opt = document.createElement("option");
+      opt.value = key; opt.textContent = AREA[key].label;
+      sel.appendChild(opt);
+    });
+  }
+
+  /* ============================================================
+     EDITOR DE NOTAS
+  ============================================================ */
+  function openEditor(note){
+    editingId = note ? note.id : null;
+    document.getElementById("editTitle").value = note ? note.title : "";
+    document.getElementById("editArea").value = note ? note.area : "meta";
+    document.getElementById("editBody").value = note ? note.body : "";
+    document.getElementById("deleteNoteBtn").style.display = note ? "inline-block" : "none";
+    document.getElementById("modalTitle").textContent = note ? "Editar Nota" : "Nova Nota";
+    document.getElementById("noteModal").classList.remove("hidden");
+  }
+  function closeEditor(){
+    document.getElementById("noteModal").classList.add("hidden");
+    editingId = null;
+  }
+  function saveEditor(){
+    var title = document.getElementById("editTitle").value.trim();
+    var area = document.getElementById("editArea").value;
+    var body = document.getElementById("editBody").value.trim();
+    if(!title || !body) return;
+    if(editingId){
+      var n = NOTES.find(function(x){ return x.id === editingId; });
+      if(n){ n.title = title; n.area = area; n.body = body; }
+    } else {
+      NOTES.push({ id:slug(title), area:area, title:title, body:body });
+    }
+    saveNotesToStorage();
+    renderGraph();
+    closeEditor();
+  }
+  function deleteNoteById(id){
+    var idx = NOTES.findIndex(function(n){ return n.id === id; });
+    if(idx > -1) NOTES.splice(idx,1);
+    for(var i = REL.length-1; i>=0; i--){
+      if(REL[i][0] === id || REL[i][1] === id) REL.splice(i,1);
+    }
+    saveNotesToStorage();
+  }
+  function deleteEditor(){
+    if(editingId){ deleteNoteById(editingId); renderGraph(); }
+    closeEditor();
+  }
+  function onGraphClick(e){
+    var g = e.target.closest(".node");
+    if(!g) return;
+    var id = g.getAttribute("data-id");
+    var note = NOTES.find(function(n){ return n.id === id; });
+    if(note) openEditor(note);
+  }
+
+  /* ============================================================
+     UI — orb / status / linhas de conversa
+  ============================================================ */
+  var currentState = "idle";
+  function setState(s){
+    currentState = s;
+    var orb = document.getElementById("orb");
+    orb.className = "orb " + s;
+    var wrap = document.getElementById("orbWrap");
+    wrap.className = ""; wrap.classList.add("st-"+s);
+    var labels = { idle:"OCIOSO", listening:"OUVINDO...", thinking:"PENSANDO...", speaking:"FALANDO...", blocked:"MICROFONE PAUSADO — CLIQUE NO ORBE" };
+    var statusEl = document.getElementById("statusText");
+    statusEl.textContent = labels[s] || s.toUpperCase();
+    statusEl.classList.toggle("blocked-text", s === "blocked");
+  }
+  function displayUserLine(t){ document.getElementById("userLine").textContent = t ? ("Você: " + t) : ""; }
+  function displayAssistantLine(t){ document.getElementById("assistantLine").textContent = t; }
+  function showError(msg){
+    var el = document.getElementById("errorBanner");
+    el.textContent = msg;
+    setTimeout(function(){ if(el.textContent === msg) el.textContent = ""; }, 6000);
+  }
+  function handleError(msg){
+    showError(msg);
+    displayAssistantLine(msg);
+    speak(msg);
+  }
+
+  /* ============================================================
+     VOZ — TTS
+  ============================================================ */
+  function loadVoices(){
+    voices = speechSynthesis.getVoices();
+    if(voices.length) chosenVoice = pickVoice();
+  }
+  function pickVoice(){
+    var pt = voices.filter(function(v){ return /pt-BR|pt_BR|pt-PT/i.test(v.lang) || /portugu/i.test(v.name); });
+    var pool = pt.length ? pt : voices;
+    var maleHints = ["daniel","ricardo","felipe","antonio","antônio","joão","joao","homem","male","diego","rodrigo"];
+    var femaleHints = ["maria","francisca","luciana","female","mulher","joana","helena","camila","vitória","vitoria"];
+    var wantMale = CONFIG.voiceGender === "masculina";
+    var hints = wantMale ? maleHints : femaleHints;
+    var match = pool.find(function(v){
+      var name = v.name.toLowerCase();
+      return hints.some(function(h){ return name.indexOf(h) !== -1; });
+    });
+    return match || pool[0] || voices[0] || null;
+  }
+  var speakGuard = false;
+  function speak(text){
+    if(!text) return;
+    setState("speaking");
+    busy = true;
+    speakGuard = false;
+    try{ if(recognition) recognition.stop(); }catch(e){}
+    try{
+      speechSynthesis.cancel();
+      var utter = new SpeechSynthesisUtterance(text);
+      utter.lang = "pt-BR";
+      if(chosenVoice) utter.voice = chosenVoice;
+      utter.onend = finishSpeaking;
+      utter.onerror = finishSpeaking;
+      speechSynthesis.speak(utter);
+    }catch(e){
+      finishSpeaking();
+    }
+  }
+  function finishSpeaking(){
+    if(speakGuard) return;
+    speakGuard = true;
+    busy = false;
+    setState(micBlocked ? "blocked" : "idle");
+    safeStart();
+  }
+
+  /* ============================================================
+     VOZ — STT
+  ============================================================ */
+  function initRecognition(){
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if(!SR){
+      showError("Reconhecimento de voz não suportado neste navegador. Use o campo de texto.");
+      return;
+    }
+    recognition = new SR();
+    recognition.lang = "pt-BR";
+    recognition.continuous = true;
+    recognition.interimResults = false;
+
+    recognition.onstart = function(){ listening = true; if(!busy) setState("listening"); };
+    recognition.onresult = function(e){
+      restartAttempts = 0; // reconhecimento funcionando de verdade, zera o contador de falhas
+      if(busy) return; // ignora enquanto pensa/fala
+      var res = e.results[e.results.length-1];
+      var transcript = res[0].transcript;
+      handleSpeechResult(transcript);
+    };
+    recognition.onerror = function(e){
+      if(e.error === "not-allowed" || e.error === "permission-denied" || e.error === "service-not-allowed"){
+        micBlocked = true;
+        setState("blocked");
+        showError("Permissão do microfone negada. Libera o microfone (ícone na barra de endereço) e clica no orbe pra tentar de novo, chefe.");
+        if(!micWarningSpoken){
+          micWarningSpoken = true;
+          speak("Não consegui acessar o microfone. Libera a permissão e clica em mim de novo, por favor.");
+        }
+      }
+      // outros erros (ex: no-speech, audio-capture, network) são ignorados aqui,
+      // o onend cuida do restart — com proteção contra loop logo abaixo.
+    };
+    recognition.onend = function(){
+      listening = false;
+      if(busy || micBlocked) return;
+
+      // Proteção contra loop: se o reconhecimento está terminando e reiniciando
+      // rápido demais (ex: sem rede pro serviço de voz do Chrome), para de tentar
+      // sozinho em vez de ficar reabrindo o microfone sem parar.
+      var now = Date.now();
+      if(now - lastRestartTime < 900){
+        restartAttempts++;
+      } else {
+        restartAttempts = 0;
+      }
+      lastRestartTime = now;
+
+      if(restartAttempts >= 4){
+        micBlocked = true;
+        restartAttempts = 0;
+        setState("blocked");
+        showError("O reconhecimento de voz não está conseguindo conectar (pode ser falta de rede pro serviço de voz do Chrome). Clica no orbe pra tentar de novo, chefe.");
+        return;
+      }
+
+      setState("idle");
+      safeStart();
+    };
+  }
+  function safeStart(){
+    if(!recognition || micBlocked) return;
+    try{ recognition.start(); }catch(err){ /* já iniciado, ignora */ }
+  }
+
+  function handleSpeechResult(originalTranscript){
+    displayUserLine(originalTranscript);
+    var norm = normalize(originalTranscript);
+    var wake = CONFIG.wakeWord;
+
+    if(!activated){
+      var idx = norm.indexOf(wake);
+      if(idx === -1) return; // sem wake word, ignora
+      activated = true;
+      var remainder = norm.slice(idx + wake.length).trim();
+      if(remainder.length > 2){
+        activated = false;
+        processCommand(remainder);
+      } else {
+        displayAssistantLine("Diga, chefe.");
+        speak("Diga, chefe.");
+      }
+    } else {
+      activated = false;
+      processCommand(norm);
+    }
+  }
+  function processCommand(cmd){
+    callClaude(cmd);
+  }
+
+  /* ============================================================
+     CÉREBRO — chamada à API do Claude
+  ============================================================ */
+  async function callClaude(userText){
+    var key = getStoredKey();
+    if(!key){
+      // rede de segurança: se o valor ainda não foi persistido (ex: colado agora mesmo),
+      // tenta ler direto do campo antes de desistir.
+      var fieldEl = document.getElementById("apiKeyInput");
+      var fieldVal = fieldEl ? fieldEl.value.trim() : "";
+      if(fieldVal){
+        key = fieldVal;
+        setStoredKey(key);
+      }
+    }
+    if(!key){
+      handleError("Ainda não tenho uma chave de API, chefe. Cola sua chave ali em cima pra eu funcionar.");
+      return;
+    }
+    setState("thinking");
+    busy = true;
+    try{ if(recognition) recognition.stop(); }catch(e){}
+
+    history.push({ role:"user", content:userText });
+
+    try{
+      var res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: {
+          "x-api-key": key,
+          "anthropic-version": "2023-06-01",
+          "anthropic-dangerous-direct-browser-access": "true",
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({
+          model: CONFIG.model,
+          max_tokens: 400,
+          system: buildSystemPrompt(),
+          messages: history
+        })
+      });
+
+      if(!res.ok){
+        history.pop();
+        handleError("Deu um erro na chamada da API, chefe. Confere se a chave está certa.");
+        return;
+      }
+
+      var data = await res.json();
+      var text = (data && data.content && data.content[0] && data.content[0].text) ? data.content[0].text : "";
+      if(!text){
+        history.pop();
+        handleError("Não veio nenhuma resposta, chefe. Tenta de novo.");
+        return;
+      }
+
+      history.push({ role:"assistant", content:text });
+      var clean = processSave(text);
+      displayAssistantLine(clean);
+      speak(clean);
+    }catch(err){
+      history.pop();
+      handleError("Não consegui conectar com a internet, chefe.");
+    }
+  }
+
+  /* ============================================================
+     LIGAÇÕES DE UI
+  ============================================================ */
+  function manualActivate(){
+    activated = true;
+    if(micBlocked){ micBlocked = false; micWarningSpoken = false; restartAttempts = 0; } // dá nova chance após o usuário liberar a permissão
+    if(!listening) safeStart();
+    setState("listening");
+  }
+
+  function wireUI(){
+    document.getElementById("orb").addEventListener("click", manualActivate);
+    document.getElementById("micBtn").addEventListener("click", manualActivate);
+    document.getElementById("stopBtn").addEventListener("click", function(){
+      speechSynthesis.cancel();
+      if(busy) finishSpeaking();
+    });
+
+    var textInput = document.getElementById("textInput");
+    textInput.addEventListener("keydown", function(e){
+      if(e.key === "Enter" && textInput.value.trim()){
+        var val = textInput.value.trim();
+        textInput.value = "";
+        displayUserLine(val);
+        callClaude(val);
+      }
+    });
+
+    var keyInput = document.getElementById("apiKeyInput");
+    keyInput.value = getStoredKey();
+    updateKeyInputState();
+    function persistKey(){
+      setStoredKey(keyInput.value.trim());
+      updateKeyInputState();
+    }
+    function updateKeyInputState(){
+      keyInput.style.borderColor = keyInput.value.trim() ? "var(--theme)" : "var(--border)";
+    }
+    // salva a cada digitação/colagem (não só ao sair do campo) pra nunca perder uma chave colada
+    keyInput.addEventListener("input", persistKey);
+    keyInput.addEventListener("change", persistKey);
+    keyInput.addEventListener("paste", function(){ setTimeout(persistKey, 0); });
+
+    document.getElementById("graphContainer").addEventListener("click", onGraphClick);
+    document.getElementById("addNoteBtn").addEventListener("click", function(){ openEditor(null); });
+    document.getElementById("reloadBtn").addEventListener("click", renderGraph);
+    document.getElementById("saveNoteBtn").addEventListener("click", saveEditor);
+    document.getElementById("deleteNoteBtn").addEventListener("click", deleteEditor);
+    document.getElementById("cancelEditBtn").addEventListener("click", closeEditor);
+
+    document.getElementById("activateBtn").addEventListener("click", function(){
+      document.getElementById("activationScreen").classList.add("hidden");
+      document.getElementById("app").classList.remove("hidden");
+      var greeting = "Sistemas online. Estou ouvindo, " + CONFIG.address + ".";
+      displayAssistantLine(greeting);
+      speak(greeting);
+    });
+  }
+
+  /* ============================================================
+     BOOT
+  ============================================================ */
+  document.addEventListener("DOMContentLoaded", function(){
+    document.getElementById("assistantName").textContent = CONFIG.name.toUpperCase();
+    document.querySelectorAll(".boot-title").forEach(function(el){ el.textContent = CONFIG.name.toUpperCase(); });
+
+    loadNotesFromStorage();
+    renderGraph();
+    requestAnimationFrame(animatePulses);
+
+    initRecognition();
+    loadVoices();
+    if(typeof speechSynthesis !== "undefined"){
+      speechSynthesis.onvoiceschanged = loadVoices;
+    }
+
+    wireUI();
+
+    setTimeout(function(){
+      var boot = document.getElementById("bootScreen");
+      boot.classList.add("fade-out");
+      setTimeout(function(){
+        boot.classList.add("hidden");
+        document.getElementById("activationScreen").classList.remove("hidden");
+      }, 600);
+    }, 2200);
+  });
+
+  /* ============================================================
+     ═══════════════ UPGRADE — MÓDULOS NOVOS ═══════════════
+     Tudo abaixo é ADITIVO: nada do código da Parte 1 acima foi
+     removido ou reescrito. Onde precisamos mudar comportamento
+     (roteamento de comando e system prompt), guardamos a função
+     original numa variável e a substituímos por um envelope que
+     primeiro tenta resolver localmente e, se não for o caso, cai
+     de volta na implementação original.
+  ============================================================ */
+
+  var ANTENNA_URL = "http://127.0.0.1:4242";
+  var NEWS_HEADLINES_PER_TOPIC = 5;
+
+  var DEFAULT_CALENDARS = [
+    { id: "cal-pessoal", nome: "Pessoal", cor: "#10b981", ics: "" }
+  ];
+  var DEFAULT_EMAIL_ACCOUNTS = [
+    { id: "email-principal", apelido: "Principal", cor: "#8b5cf6", host: "imap.gmail.com", usuario: "", senhaApp: "", quantidade: 20 }
+  ];
+  var DEFAULT_NEWS_TOPICS = ["tecnologia", "economia"];
+  var DIGEST_CONFIG = {
+    incluirClima: true,
+    cidade: "São Paulo, SP",
+    tamanho: "curto",
+    falarEmVoz: true,
+    gatilhoAutomatico: true,
+    gatilhoVoz: true,
+    gatilhoBotao: true
+  };
+  var IMAP_HOST_OPTIONS = [
+    { value: "imap.gmail.com", label: "Gmail" },
+    { value: "outlook.office365.com", label: "Outlook / Office 365" },
+    { value: "imap.mail.yahoo.com", label: "Yahoo Mail" },
+    { value: "imap.uol.com.br", label: "UOL" },
+    { value: "imap.terra.com.br", label: "Terra" }
+  ];
+  var VALID_MODEL_LEVELS = ["claude-haiku-4-5", "claude-sonnet-5", "claude-opus-4-8"];
+
+  /* ---- storage genérico seguro (mesmo padrão do getStoredKey/setStoredKey) ---- */
+  function storageGet(key, fallback){
+    try{
+      var raw = localStorage.getItem(key);
+      if(raw === null) return fallback;
+      return JSON.parse(raw);
+    }catch(e){ return fallback; }
+  }
+  function storageSet(key, value){
+    try{ localStorage.setItem(key, JSON.stringify(value)); }
+    catch(e){ /* segue valendo só nesta sessão */ }
+  }
+
+  var calendars = storageGet("jarvis_calendars", DEFAULT_CALENDARS);
+  var emailAccounts = storageGet("jarvis_emails", DEFAULT_EMAIL_ACCOUNTS);
+  var newsTopics = storageGet("jarvis_news_topics", DEFAULT_NEWS_TOPICS);
+  var emailTriageCache = storageGet("jarvis_email_triage", {});
+  var newsCache = storageGet("jarvis_news_cache", {});
+  var calendarEventsCache = [];
+  var emailsFetched = [];
+  var lastDigestDate = storageGet("jarvis_last_digest", null);
+  var digestGeo = storageGet("jarvis_digest_geo", null);
+  var economyMode = true;
+
+  (function(){
+    var savedModelLevel = null;
+    try{ savedModelLevel = localStorage.getItem("jarvis_model_level"); }catch(e){}
+    if(savedModelLevel && VALID_MODEL_LEVELS.indexOf(savedModelLevel) !== -1) CONFIG.model = savedModelLevel;
+    var savedEconomy = storageGet("jarvis_economy_mode", null);
+    if(savedEconomy !== null) economyMode = !!savedEconomy;
+  })();
+
+  function fetchWithTimeout(url, opts, ms){
+    opts = opts || {};
+    ms = ms || 8000;
+    var controller = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    if(controller) opts.signal = controller.signal;
+    var timer = controller ? setTimeout(function(){ controller.abort(); }, ms) : null;
+    return fetch(url, opts).finally(function(){ if(timer) clearTimeout(timer); });
+  }
+
+  var antennaOnline = null;
+  async function checkAntenna(){
+    try{
+      var res = await fetchWithTimeout(ANTENNA_URL + "/health", {}, 2500);
+      antennaOnline = res.ok;
+    }catch(e){
+      antennaOnline = false;
+    }
+    var el = document.getElementById("antennaStatus");
+    if(el) el.textContent = antennaOnline ? "online ✓" : "offline — rode: node server.js";
+    return antennaOnline;
+  }
+  function antennaOfflineNotice(){
+    return '<div class="antenna-offline">⚡ ANTENA OFFLINE — abra um terminal na pasta do Jéfte e rode <code>node server.js</code> pra ativar este painel.</div>';
+  }
+  function antennaProxyUrl(targetUrl){
+    return ANTENNA_URL + "/proxy?url=" + encodeURIComponent(targetUrl);
+  }
+
+  /* ============================================================
+     CENTRAL DE AGENDA — parser ICS puro (unfolding, TZID via Intl,
+     UTC, dia inteiro, RRULE básica, EXDATE)
+  ============================================================ */
+  function unfoldIcsLines(text){
+    var raw = text.replace(/\r\n/g, "\n").split("\n");
+    var lines = [];
+    for(var i = 0; i < raw.length; i++){
+      var line = raw[i];
+      if((line[0] === " " || line[0] === "\t") && lines.length){
+        lines[lines.length - 1] += line.slice(1);
+      } else if(line.trim() !== ""){
+        lines.push(line);
+      }
+    }
+    return lines;
+  }
+  function unescapeIcsText(s){
+    return String(s || "").replace(/\\n/gi, "\n").replace(/\\,/g, ",").replace(/\\;/g, ";").replace(/\\\\/g, "\\");
+  }
+  function wallTimeInZoneToUtc(y, mo, d, h, mi, se, timeZone){
+    try{
+      var asUTC = Date.UTC(y, mo, d, h, mi, se);
+      var dtf = new Intl.DateTimeFormat("en-US", {
+        timeZone: timeZone, hour12: false,
+        year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit"
+      });
+      var parts = dtf.formatToParts(new Date(asUTC));
+      var map = {};
+      parts.forEach(function(p){ if(p.type !== "literal") map[p.type] = p.value; });
+      var got = Date.UTC(+map.year, +map.month - 1, +map.day, map.hour === "24" ? 0 : +map.hour, +map.minute, +map.second);
+      var diff = asUTC - got;
+      return new Date(asUTC + diff);
+    }catch(e){
+      return new Date(y, mo, d, h, mi, se); // TZID desconhecido — aproxima pelo fuso local
+    }
+  }
+  function parseIcsDate(value, params){
+    var isDateOnly = /VALUE=DATE(?!-TIME)/.test(params) || /^\d{8}$/.test(value);
+    if(isDateOnly){
+      var y0 = +value.slice(0, 4), mo0 = +value.slice(4, 6) - 1, d0 = +value.slice(6, 8);
+      return { date: new Date(y0, mo0, d0), allDay: true };
+    }
+    var isUtc = /Z$/.test(value);
+    var y = +value.slice(0, 4), mo = +value.slice(4, 6) - 1, d = +value.slice(6, 8);
+    var h = +value.slice(9, 11), mi = +value.slice(11, 13), se = +(value.slice(13, 15) || 0);
+    if(isUtc){
+      return { date: new Date(Date.UTC(y, mo, d, h, mi, se)), allDay: false };
+    }
+    var tzMatch = params.match(/TZID=([^;]+)/);
+    if(tzMatch){
+      return { date: wallTimeInZoneToUtc(y, mo, d, h, mi, se, tzMatch[1].replace(/"/g, "")), allDay: false };
+    }
+    return { date: new Date(y, mo, d, h, mi, se), allDay: false }; // "floating time" — assume fuso local
+  }
+  function parseIcsEvents(icsText){
+    var lines = unfoldIcsLines(icsText);
+    var events = [];
+    var cur = null;
+    for(var i = 0; i < lines.length; i++){
+      var line = lines[i];
+      if(line === "BEGIN:VEVENT"){ cur = {}; continue; }
+      if(line === "END:VEVENT"){ if(cur) events.push(cur); cur = null; continue; }
+      if(!cur) continue;
+      var idx = line.indexOf(":");
+      if(idx === -1) continue;
+      var left = line.slice(0, idx);
+      var value = line.slice(idx + 1);
+      var parts = left.split(";");
+      var key = parts[0];
+      var params = parts.slice(1).join(";");
+      if(key === "SUMMARY") cur.summary = unescapeIcsText(value);
+      else if(key === "LOCATION") cur.location = unescapeIcsText(value);
+      else if(key === "UID") cur.uid = value;
+      else if(key === "DTSTART"){ cur.dtstart = value; cur.dtstartParams = params; }
+      else if(key === "DTEND"){ cur.dtend = value; cur.dtendParams = params; }
+      else if(key === "RRULE") cur.rrule = value;
+      else if(key === "EXDATE"){ cur.exdate = cur.exdate || []; cur.exdate.push({ value: value, params: params }); }
+    }
+    return events;
+  }
+  function parseRRule(str){
+    var out = {};
+    str.split(";").forEach(function(pair){
+      var kv = pair.split("=");
+      if(kv.length === 2) out[kv[0]] = kv[1];
+    });
+    return out;
+  }
+  function expandRecurrence(evt, rangeStart, rangeEnd){
+    var startInfo = parseIcsDate(evt.dtstart, evt.dtstartParams || "");
+    var endInfo = evt.dtend ? parseIcsDate(evt.dtend, evt.dtendParams || "") : null;
+    var durationMs = endInfo ? Math.max(0, endInfo.date - startInfo.date) : (startInfo.allDay ? 24 * 3600 * 1000 : 3600 * 1000);
+
+    if(!evt.rrule){
+      var s = startInfo.date, e = new Date(s.getTime() + durationMs);
+      if(e >= rangeStart && s <= rangeEnd) return [{ start: s, end: e, allDay: startInfo.allDay }];
+      return [];
+    }
+
+    var rule = parseRRule(evt.rrule);
+    var exdates = {};
+    (evt.exdate || []).forEach(function(ex){
+      try{ exdates[parseIcsDate(ex.value, ex.params).date.toDateString()] = true; }catch(e){}
+    });
+
+    var freq = rule.FREQ;
+    var interval = Math.max(1, parseInt(rule.INTERVAL || "1", 10));
+    var count = rule.COUNT ? parseInt(rule.COUNT, 10) : null;
+    var until = null;
+    if(rule.UNTIL){
+      try{ until = parseIcsDate(rule.UNTIL, /T/.test(rule.UNTIL) ? "" : "VALUE=DATE").date; }catch(e){ until = null; }
+    }
+    var dayMap = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 };
+    var byday = rule.BYDAY ? rule.BYDAY.split(",").map(function(s){ return dayMap[s.replace(/[0-9+-]/g, "")]; }).filter(function(v){ return v !== undefined; }) : null;
+
+    var found = [];
+    var n = 0;
+    var hardCap = 3000;
+    var safetyEnd = new Date(Math.max(rangeEnd.getTime(), startInfo.date.getTime()) + 400 * 24 * 3600 * 1000);
+
+    if(freq === "WEEKLY" && byday && byday.length){
+      var cursor = new Date(startInfo.date.getFullYear(), startInfo.date.getMonth(), startInfo.date.getDate());
+      var weekAnchor = new Date(cursor.getTime());
+      weekAnchor.setDate(weekAnchor.getDate() - weekAnchor.getDay());
+      while(hardCap-- > 0 && cursor <= safetyEnd){
+        if(until && cursor > until) break;
+        var weekIdx = Math.floor((cursor - weekAnchor) / (7 * 24 * 3600 * 1000));
+        if(weekIdx % interval === 0 && byday.indexOf(cursor.getDay()) !== -1 && cursor >= startInfo.date){
+          if(count === null || n < count){
+            n++;
+            var occStart = new Date(cursor.getTime());
+            occStart.setHours(startInfo.date.getHours(), startInfo.date.getMinutes(), startInfo.date.getSeconds());
+            var occEnd = new Date(occStart.getTime() + durationMs);
+            if(occEnd >= rangeStart && occStart <= rangeEnd && !exdates[occStart.toDateString()]){
+              found.push({ start: occStart, end: occEnd, allDay: startInfo.allDay });
+            }
+          } else break;
+        }
+        cursor.setDate(cursor.getDate() + 1);
+      }
+    } else {
+      var cur = new Date(startInfo.date.getTime());
+      while(hardCap-- > 0){
+        if(until && cur > until) break;
+        if(count !== null && n >= count) break;
+        if(cur > safetyEnd) break;
+        n++;
+        var oS = new Date(cur.getTime());
+        var oE = new Date(oS.getTime() + durationMs);
+        if(oE >= rangeStart && oS <= rangeEnd && !exdates[oS.toDateString()]){
+          found.push({ start: oS, end: oE, allDay: startInfo.allDay });
+        }
+        if(cur > rangeEnd) break;
+        if(freq === "DAILY") cur.setDate(cur.getDate() + interval);
+        else if(freq === "WEEKLY") cur.setDate(cur.getDate() + 7 * interval);
+        else if(freq === "MONTHLY") cur.setMonth(cur.getMonth() + interval);
+        else if(freq === "YEARLY") cur.setFullYear(cur.getFullYear() + interval);
+        else break;
+      }
+    }
+    return found;
+  }
+
+  async function fetchCalendarIcs(calendar){
+    if(!calendar.ics) return { error: "sem link configurado" };
+    try{
+      var res = await fetchWithTimeout(antennaProxyUrl(calendar.ics), {}, 12000);
+      if(!res.ok) return { error: "não consegui buscar (HTTP " + res.status + ")" };
+      var text = await res.text();
+      return { events: parseIcsEvents(text) };
+    }catch(e){
+      return { error: e.message || "falha desconhecida" };
+    }
+  }
+  async function loadAllCalendarEvents(){
+    var now = new Date();
+    var rangeStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    var rangeEnd = new Date(rangeStart.getTime() + 8 * 24 * 3600 * 1000);
+
+    var merged = [];
+    var errors = [];
+    for(var i = 0; i < calendars.length; i++){
+      var cal = calendars[i];
+      var result = await fetchCalendarIcs(cal);
+      if(result.error){ errors.push({ cal: cal, error: result.error }); continue; }
+      result.events.forEach(function(evt){
+        var occs = [];
+        try{ occs = expandRecurrence(evt, rangeStart, rangeEnd); }catch(e){ occs = []; }
+        occs.forEach(function(occ){
+          merged.push({
+            calId: cal.id, calNome: cal.nome, cor: cal.cor,
+            summary: evt.summary || "(sem título)", location: evt.location || "",
+            start: occ.start, end: occ.end, allDay: occ.allDay
+          });
+        });
+      });
+    }
+    merged.sort(function(a, b){ return a.start - b.start; });
+    calendarEventsCache = merged;
+    return { events: merged, errors: errors };
+  }
+
+  function pad2(n){ return String(n).padStart(2, "0"); }
+  function fmtTime(d, allDay){
+    if(allDay) return "DIA TODO";
+    return pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+  }
+  function fmtCountdown(target){
+    var diffMs = target - new Date();
+    if(diffMs <= 0) return "";
+    var mins = Math.round(diffMs / 60000);
+    if(mins < 60) return "em " + mins + "min";
+    var h = Math.floor(mins / 60), m = mins % 60;
+    if(h < 24) return "em " + h + "h" + (m ? " " + m + "min" : "");
+    return "em " + Math.floor(h / 24) + "d";
+  }
+  var WEEKDAY_NAMES = ["DOMINGO", "SEGUNDA", "TERÇA", "QUARTA", "QUINTA", "SEXTA", "SÁBADO"];
+  function dayLabel(d){
+    var now = new Date();
+    var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    var target = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    var diffDays = Math.round((target - today) / 86400000);
+    if(diffDays === 0) return "HOJE";
+    if(diffDays === 1) return "AMANHÃ";
+    return WEEKDAY_NAMES[d.getDay()] + " · " + pad2(d.getDate()) + "/" + pad2(d.getMonth() + 1);
+  }
+
+  async function renderAgendaPanel(){
+    var content = document.getElementById("agendaContent");
+    if(!content) return;
+    content.innerHTML = '<div class="empty-hint">Carregando…</div>';
+
+    var online = await checkAntenna();
+    if(!online){
+      content.innerHTML = antennaOfflineNotice() + '<div class="empty-hint">Assim que a antena estiver online, sua agenda aparece aqui automaticamente.</div>';
+      return;
+    }
+    if(!calendars.some(function(c){ return c.ics; })){
+      content.innerHTML = '<div class="empty-hint">Nenhuma agenda configurada ainda. Clica no ⚙ pra colar o link secreto iCal.</div>';
+      return;
+    }
+
+    var result = await loadAllCalendarEvents();
+    var html = "";
+    result.errors.forEach(function(e){
+      html += '<div class="agenda-cal-error">⚠ ' + escapeHtml(e.cal.nome) + ": " + escapeHtml(e.error) + "</div>";
+    });
+
+    if(!result.events.length){
+      html += '<div class="empty-hint">Nada nos próximos 7 dias. Aproveita! 🎉</div>';
+      content.innerHTML = html;
+      renderHudBadges();
+      return;
+    }
+
+    var now = new Date();
+    var nextEvent = result.events.find(function(e){ return e.start > now; });
+    var groups = {}, order = [];
+    result.events.forEach(function(evt){
+      var key = evt.start.toDateString();
+      if(!groups[key]){ groups[key] = []; order.push(key); }
+      groups[key].push(evt);
+    });
+
+    order.forEach(function(key){
+      var evts = groups[key];
+      html += '<div class="agenda-daygroup"><div class="agenda-daylabel">' + dayLabel(evts[0].start) + "</div>";
+      evts.forEach(function(evt){
+        var isNext = nextEvent && evt === nextEvent;
+        html += '<div class="agenda-event">' +
+          '<span class="agenda-dot" style="background:' + evt.cor + '"></span>' +
+          '<span class="agenda-time">' + fmtTime(evt.start, evt.allDay) + "</span>" +
+          '<div class="agenda-info">' +
+            '<div class="agenda-summary">' + escapeHtml(evt.summary) + (isNext ? '<span class="agenda-countdown">' + fmtCountdown(evt.start) + "</span>" : "") + "</div>" +
+            (evt.location ? '<div class="agenda-location">📍 ' + escapeHtml(evt.location) + "</div>" : "") +
+          "</div></div>";
+      });
+      html += "</div>";
+    });
+
+    content.innerHTML = html;
+    renderHudBadges();
+  }
+
+  /* ============================================================
+     CENTRAL DE E-MAILS
+  ============================================================ */
+  function timeAgo(dateStr){
+    var d = new Date(dateStr);
+    if(isNaN(d.getTime())) return "";
+    var diffMin = Math.round((new Date() - d) / 60000);
+    if(diffMin < 1) return "agora";
+    if(diffMin < 60) return "há " + diffMin + " min";
+    var h = Math.round(diffMin / 60);
+    if(h < 24) return "há " + h + "h";
+    return "há " + Math.round(h / 24) + "d";
+  }
+  function heuristicTriage(email){
+    var text = (email.assunto + " " + email.remetente + " " + email.trecho).toLowerCase();
+    var noiseHints = ["noreply", "no-reply", "newsletter", "unsubscribe", "descadastr", "promo", "promoção", "cupom", "desconto", "notification"];
+    var actionHints = ["?", "prazo", "até hoje", "até amanhã", "por favor", "reunião", "confirma", "fatura", "vencimento", "pendente", "aguardo", "preciso"];
+    if(noiseHints.some(function(h){ return text.indexOf(h) !== -1; })) return { balde: "ruido", resumo: email.assunto, local: true };
+    if(actionHints.some(function(h){ return text.indexOf(h) !== -1; })) return { balde: "acao", resumo: email.assunto, local: true };
+    return { balde: "info", resumo: email.assunto, local: true };
+  }
+  async function triageBatch(newEmails){
+    var key = getStoredKey();
+    if(!key || !newEmails.length){
+      newEmails.forEach(function(e){ emailTriageCache[e.id] = heuristicTriage(e); });
+      storageSet("jarvis_email_triage", emailTriageCache);
+      return;
+    }
+    var compact = newEmails.slice(0, 40).map(function(e){
+      return { id: e.id, remetente: e.remetente.slice(0, 80), assunto: e.assunto.slice(0, 120), trecho: e.trecho.slice(0, 200) };
+    });
+    var prompt = "Classifique cada e-mail abaixo em um destes baldes: acao (pede resposta, tarefa, decisão ou tem prazo — alguém esperando o usuário), info (vale saber mas não exige nada), ruido (promoção, newsletter, notificação automática). " +
+      'Responda SOMENTE com um array JSON, sem texto antes ou depois, no formato exato: [{"id":"...","balde":"acao|info|ruido","resumo":"uma frase curta em português"}].\n\nE-mails:\n' + JSON.stringify(compact);
+    try{
+      var res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: {
+          "x-api-key": key, "anthropic-version": "2023-06-01",
+          "anthropic-dangerous-direct-browser-access": "true", "content-type": "application/json"
+        },
+        body: JSON.stringify({ model: CONFIG.model, max_tokens: 1200, messages: [{ role: "user", content: prompt }] })
+      });
+      if(!res.ok) throw new Error("http_" + res.status);
+      var data = await res.json();
+      var text = (data.content && data.content[0] && data.content[0].text) || "";
+      var match = text.match(/\[[\s\S]*\]/);
+      if(!match) throw new Error("sem_json");
+      var parsed = JSON.parse(match[0]);
+      var byId = {};
+      parsed.forEach(function(p){ byId[p.id] = p; });
+      newEmails.forEach(function(e){
+        var p = byId[e.id];
+        emailTriageCache[e.id] = p ? { balde: p.balde, resumo: p.resumo, local: false } : heuristicTriage(e);
+      });
+    }catch(e){
+      newEmails.forEach(function(e){ emailTriageCache[e.id] = heuristicTriage(e); });
+    }
+    storageSet("jarvis_email_triage", emailTriageCache);
+  }
+  async function fetchAccountEmails(account){
+    try{
+      var res = await fetchWithTimeout(ANTENNA_URL + "/emails", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ host: account.host, usuario: account.usuario, senhaApp: account.senhaApp, quantidade: account.quantidade || 20 })
+      }, 30000);
+      var data = await res.json();
+      if(!res.ok) return { error: data.error || ("HTTP " + res.status) };
+      return { emails: data.emails || [] };
+    }catch(e){
+      return { error: e.message || "falha de conexão" };
+    }
+  }
+  async function loadAllEmails(){
+    var allEmails = [];
+    var errors = [];
+    for(var i = 0; i < emailAccounts.length; i++){
+      var acc = emailAccounts[i];
+      if(!acc.usuario || !acc.senhaApp) continue;
+      var result = await fetchAccountEmails(acc);
+      if(result.error){ errors.push({ acc: acc, error: result.error }); continue; }
+      result.emails.forEach(function(e){ e._conta = acc.apelido; e._cor = acc.cor; allEmails.push(e); });
+    }
+    var novos = allEmails.filter(function(e){ return !emailTriageCache[e.id]; });
+    if(novos.length) await triageBatch(novos);
+    emailsFetched = allEmails;
+    return { emails: allEmails, errors: errors };
+  }
+  function bucketedEmails(){
+    var buckets = { acao: [], info: [], ruido: [] };
+    emailsFetched.forEach(function(e){
+      var t = emailTriageCache[e.id] || heuristicTriage(e);
+      var b = buckets[t.balde] ? t.balde : "info";
+      buckets[b].push({ email: e, triage: t });
+    });
+    return buckets;
+  }
+  function updateEmailBadge(){
+    var buckets = bucketedEmails();
+    var n = buckets.acao.length;
+    var badgeTab = document.getElementById("emailActionBadge");
+    if(badgeTab){ badgeTab.textContent = n; badgeTab.classList.toggle("hidden", n === 0); }
+    renderHudBadges();
+  }
+  function renderBucket(key, label, items, collapsedDefault){
+    if(!items.length) return "";
+    var body = items.map(function(it){
+      var e = it.email, t = it.triage;
+      return '<div class="email-item">' +
+        '<span class="email-dot" style="background:' + (e._cor || "#8b5cf6") + '"></span>' +
+        '<div class="email-main">' +
+          '<div class="email-from">' + escapeHtml(e.remetente) + (e._conta ? ' <span class="email-local-tag">· ' + escapeHtml(e._conta) + "</span>" : "") + "</div>" +
+          '<div class="email-summary">' + escapeHtml(t.resumo || e.assunto) + (t.local ? ' <span class="email-local-tag">(triagem local)</span>' : "") + "</div>" +
+          '<div class="email-snippet">' + escapeHtml(e.trecho) + "</div>" +
+        "</div>" +
+        '<div class="email-time">' + timeAgo(e.data) + "</div></div>";
+    }).join("");
+    return '<div class="email-bucket"><div class="email-bucket-title ' + key + '">' + label + " (" + items.length + ')</div>' +
+      '<div class="email-bucket-body' + (collapsedDefault ? " collapsed" : "") + '">' + body + "</div></div>";
+  }
+  async function renderEmailsPanel(){
+    var content = document.getElementById("emailsContent");
+    if(!content) return;
+    content.innerHTML = '<div class="empty-hint">Carregando…</div>';
+
+    var online = await checkAntenna();
+    if(!online){
+      content.innerHTML = antennaOfflineNotice() + '<div class="empty-hint">Assim que a antena estiver online, seus e-mails aparecem aqui.</div>';
+      return;
+    }
+    if(!emailAccounts.some(function(a){ return a.usuario && a.senhaApp; })){
+      content.innerHTML = '<div class="empty-hint">Nenhuma conta configurada ainda. Clica no ⚙ pra colar e-mail + senha de app.</div>';
+      return;
+    }
+
+    var result = await loadAllEmails();
+    var html = "";
+    result.errors.forEach(function(e){
+      html += '<div class="agenda-cal-error">⚠ ' + escapeHtml(e.acc.apelido) + ": " + escapeHtml(e.error) + "</div>";
+    });
+    var buckets = bucketedEmails();
+    html += renderBucket("acao", "⚡ AÇÃO", buckets.acao, false);
+    html += renderBucket("info", "INFO", buckets.info, false);
+    html += renderBucket("ruido", "RUÍDO", buckets.ruido, true);
+    if(!emailsFetched.length){
+      html = '<div class="empty-hint">Caixa de entrada vazia — nada pra mostrar.</div>' + html;
+    }
+    content.innerHTML = html;
+    updateEmailBadge();
+
+    content.querySelectorAll(".email-bucket-title").forEach(function(el){
+      el.addEventListener("click", function(){
+        var body = el.nextElementSibling;
+        if(body) body.classList.toggle("collapsed");
+      });
+    });
+    content.querySelectorAll(".email-item").forEach(function(el){
+      el.addEventListener("click", function(){ el.classList.toggle("expanded"); });
+    });
+  }
+
+  /* ============================================================
+     RADAR DE NOTÍCIAS
+  ============================================================ */
+  function stripGoogleNewsSource(title){
+    return title.replace(/\s+-\s+[^-]+$/, "").trim();
+  }
+  async function fetchNewsTopic(topic){
+    var cacheEntry = newsCache[topic];
+    var refreshMs = 30 * 60 * 1000;
+    if(cacheEntry && (Date.now() - cacheEntry.ts) < refreshMs) return cacheEntry.items;
+    try{
+      var rssUrl = "https://news.google.com/rss/search?q=" + encodeURIComponent(topic) + "&hl=pt-BR&gl=BR&ceid=BR:pt-419";
+      var res = await fetchWithTimeout(antennaProxyUrl(rssUrl), {}, 12000);
+      if(!res.ok) throw new Error("HTTP " + res.status);
+      var xmlText = await res.text();
+      var doc = new DOMParser().parseFromString(xmlText, "text/xml");
+      var items = Array.prototype.slice.call(doc.querySelectorAll("item")).slice(0, NEWS_HEADLINES_PER_TOPIC).map(function(it){
+        var titleEl = it.querySelector("title");
+        var linkEl = it.querySelector("link");
+        var pubEl = it.querySelector("pubDate");
+        var sourceEl = it.querySelector("source");
+        return {
+          title: stripGoogleNewsSource(titleEl ? titleEl.textContent : ""),
+          link: linkEl ? linkEl.textContent : "#",
+          pubDate: pubEl ? pubEl.textContent : "",
+          source: sourceEl ? sourceEl.textContent : ""
+        };
+      });
+      newsCache[topic] = { items: items, ts: Date.now() };
+      storageSet("jarvis_news_cache", newsCache);
+      return items;
+    }catch(e){
+      return cacheEntry ? cacheEntry.items : [];
+    }
+  }
+  async function renderNewsPanel(){
+    var content = document.getElementById("newsContent");
+    if(!content) return;
+    content.innerHTML = '<div class="empty-hint">Carregando…</div>';
+
+    var online = await checkAntenna();
+    if(!online){
+      content.innerHTML = antennaOfflineNotice() + '<div class="empty-hint">Assim que a antena estiver online, as manchetes aparecem aqui.</div>';
+      return;
+    }
+
+    var html = "";
+    for(var i = 0; i < newsTopics.length; i++){
+      var topic = newsTopics[i];
+      var items = await fetchNewsTopic(topic);
+      html += '<div class="news-topic"><div class="news-topic-title">' + escapeHtml(topic) + "</div>";
+      if(!items.length){
+        html += '<div class="empty-hint">Sem manchetes agora.</div>';
+      } else {
+        items.forEach(function(it){
+          html += '<div class="news-item"><a href="' + escapeHtml(it.link) + '" target="_blank" rel="noopener">' + escapeHtml(it.title) + "</a>" +
+            '<div class="news-meta">' + escapeHtml(it.source || "") + (it.pubDate ? " · " + timeAgo(it.pubDate) : "") + "</div></div>";
+        });
+      }
+      html += "</div>";
+    }
+    content.innerHTML = html || '<div class="empty-hint">Nenhum assunto configurado.</div>';
+  }
+
+  /* ============================================================
+     MORNING DIGEST
+  ============================================================ */
+  async function ensureDigestGeo(){
+    if(digestGeo && digestGeo.cidade === DIGEST_CONFIG.cidade) return digestGeo;
+    try{
+      var res = await fetchWithTimeout("https://geocoding-api.open-meteo.com/v1/search?name=" + encodeURIComponent(DIGEST_CONFIG.cidade) + "&count=1&language=pt&format=json", {}, 8000);
+      var data = await res.json();
+      if(data && data.results && data.results[0]){
+        digestGeo = { lat: data.results[0].latitude, lon: data.results[0].longitude, cidade: DIGEST_CONFIG.cidade };
+        storageSet("jarvis_digest_geo", digestGeo);
+      }
+    }catch(e){ /* segue sem clima */ }
+    return digestGeo;
+  }
+  async function fetchWeatherToday(){
+    if(!DIGEST_CONFIG.incluirClima) return null;
+    var geo = await ensureDigestGeo();
+    if(!geo) return null;
+    try{
+      var url = "https://api.open-meteo.com/v1/forecast?latitude=" + geo.lat + "&longitude=" + geo.lon +
+        "&daily=temperature_2m_max,temperature_2m_min,weathercode&timezone=auto&forecast_days=1";
+      var res = await fetchWithTimeout(url, {}, 8000);
+      var data = await res.json();
+      if(!data || !data.daily) return null;
+      return { max: Math.round(data.daily.temperature_2m_max[0]), min: Math.round(data.daily.temperature_2m_min[0]), code: data.daily.weathercode[0] };
+    }catch(e){ return null; }
+  }
+  function weatherDescription(code){
+    var map = { 0: "céu limpo", 1: "poucas nuvens", 2: "parcialmente nublado", 3: "nublado", 45: "neblina", 48: "neblina",
+      51: "garoa fraca", 53: "garoa", 55: "garoa forte", 61: "chuva fraca", 63: "chuva", 65: "chuva forte",
+      71: "neve fraca", 73: "neve", 75: "neve forte", 80: "pancadas de chuva", 81: "pancadas de chuva", 82: "pancadas fortes",
+      95: "trovoadas", 96: "trovoadas", 99: "trovoadas fortes" };
+    return map[code] || "tempo variável";
+  }
+  function todayKey(){
+    var d = new Date();
+    return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+  }
+  var DIGEST_WEEKDAYS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
+  async function gatherDigestData(){
+    var now = new Date();
+    var dataStr = DIGEST_WEEKDAYS[now.getDay()] + ", " + now.getDate() + "/" + (now.getMonth() + 1);
+    var weather = await fetchWeatherToday();
+
+    var agendaHoje = [];
+    try{
+      if(calendars.some(function(c){ return c.ics; })){
+        var result = await loadAllCalendarEvents();
+        var todayStr = now.toDateString();
+        agendaHoje = result.events.filter(function(e){ return e.start.toDateString() === todayStr; }).slice(0, 15);
+      }
+    }catch(e){}
+
+    var emailsAcao = [];
+    var totalNovosEmails = 0;
+    try{
+      if(emailAccounts.some(function(a){ return a.usuario && a.senhaApp; })){
+        var er = await loadAllEmails();
+        totalNovosEmails = er.emails.length;
+        emailsAcao = bucketedEmails().acao.slice(0, 10);
+      }
+    }catch(e){}
+
+    var manchetes = {};
+    for(var i = 0; i < newsTopics.length; i++){
+      var items = await fetchNewsTopic(newsTopics[i]);
+      manchetes[newsTopics[i]] = items.slice(0, 3).map(function(it){ return it.title; });
+    }
+
+    var metas = NOTES.filter(function(n){ return n.area === "metas"; }).slice(0, 2);
+    return { dataStr: dataStr, weather: weather, agendaHoje: agendaHoje, emailsAcao: emailsAcao, totalNovosEmails: totalNovosEmails, manchetes: manchetes, metas: metas };
+  }
+  function buildOfflineDigest(data){
+    var partes = [];
+    partes.push(CONFIG.name + " aqui. Bom dia, " + CONFIG.address + "! Hoje é " + data.dataStr + ".");
+    if(data.weather){
+      partes.push("O tempo hoje: " + weatherDescription(data.weather.code) + ", mínima de " + data.weather.min + " e máxima de " + data.weather.max + " graus.");
+    }
+    if(data.agendaHoje.length){
+      partes.push("Sua agenda de hoje: " + data.agendaHoje.map(function(e){ return fmtTime(e.start, e.allDay) + " " + e.summary; }).join(", ") + ".");
+    } else {
+      partes.push("Sua agenda de hoje está livre.");
+    }
+    if(data.emailsAcao.length){
+      partes.push("Você tem " + data.emailsAcao.length + " e-mail" + (data.emailsAcao.length > 1 ? "s" : "") + " pedindo ação: " + data.emailsAcao.map(function(it){ return it.triage.resumo; }).join("; ") + ".");
+    } else if(data.totalNovosEmails){
+      partes.push("Nenhum e-mail pedindo ação agora.");
+    }
+    Object.keys(data.manchetes).forEach(function(topic){
+      var lst = data.manchetes[topic];
+      if(lst.length) partes.push("Em " + topic + ": " + lst.join("; ") + ".");
+    });
+    if(data.metas.length){
+      partes.push("Foco do dia: " + data.metas[0].title + " — " + data.metas[0].body);
+    }
+    return partes.join(" ");
+  }
+  async function buildDigest(){
+    var data = await gatherDigestData();
+    var key = getStoredKey();
+    var maxTokens = DIGEST_CONFIG.tamanho === "medio" ? 800 : 500;
+    if(!key) return { text: buildOfflineDigest(data), offline: true };
+
+    var compact = {
+      data: data.dataStr,
+      clima: data.weather ? (weatherDescription(data.weather.code) + ", entre " + data.weather.min + " e " + data.weather.max + "°") : null,
+      agenda: data.agendaHoje.map(function(e){ return fmtTime(e.start, e.allDay) + " " + e.summary; }),
+      emailsAcao: data.emailsAcao.map(function(it){ return it.triage.resumo; }),
+      totalEmails: data.totalNovosEmails,
+      manchetes: data.manchetes,
+      metas: data.metas.map(function(m){ return m.title + ": " + m.body; })
+    };
+    var prompt = "Monte um briefing matinal falado (" + (DIGEST_CONFIG.tamanho === "medio" ? "~1 minuto" : "~30 segundos") +
+      " de fala), natural, corrido, sem markdown, sem listas, sem emojis, na sua personalidade normal, cumprimentando o " + CONFIG.address +
+      " como sempre. Use só estes dados (não invente nada além disso):\n" + JSON.stringify(compact) + "\nTermine com uma frase curta de foco do dia conectada às metas.";
+
+    try{
+      var res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: {
+          "x-api-key": key, "anthropic-version": "2023-06-01",
+          "anthropic-dangerous-direct-browser-access": "true", "content-type": "application/json"
+        },
+        body: JSON.stringify({ model: CONFIG.model, max_tokens: maxTokens, system: buildSystemPrompt(), messages: [{ role: "user", content: prompt }] })
+      });
+      if(!res.ok) throw new Error("http_" + res.status);
+      var respData = await res.json();
+      var text = (respData.content && respData.content[0] && respData.content[0].text) || "";
+      if(!text) throw new Error("vazio");
+      return { text: text, offline: false };
+    }catch(e){
+      return { text: buildOfflineDigest(data), offline: true };
+    }
+  }
+  var digestInProgress = false;
+  async function runDigest(speakIt){
+    if(digestInProgress) return;
+    digestInProgress = true;
+    var panel = document.getElementById("digestContent");
+    if(panel) panel.innerHTML = '<div class="empty-hint">Montando seu briefing…</div>';
+    switchModuleTab("digest");
+    try{
+      var result = await buildDigest();
+      if(panel){
+        panel.innerHTML = '<div class="digest-box">' + escapeHtml(result.text) + "</div>" +
+          '<div class="digest-meta">' + (result.offline ? "Gerado offline (sem IA)" : "Gerado pela IA") + " · " +
+          new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) + "</div>";
+      }
+      lastDigestDate = todayKey();
+      storageSet("jarvis_last_digest", lastDigestDate);
+      if(speakIt && DIGEST_CONFIG.falarEmVoz){
+        displayAssistantLine(result.text);
+        speak(result.text);
+      }
+    } finally {
+      digestInProgress = false;
+    }
+  }
+  function maybeAutoDigest(){
+    if(!DIGEST_CONFIG.gatilhoAutomatico) return;
+    if(lastDigestDate === todayKey()) return;
+    runDigest(true);
+  }
+
+  /* ============================================================
+     HUD (badges perto do orbe)
+  ============================================================ */
+  function renderHudBadges(){
+    var el = document.getElementById("hudBadges");
+    if(!el) return;
+    var buckets = bucketedEmails();
+    var html = "";
+    if(buckets.acao.length){
+      html += '<span class="hud-badge on" data-goto="emails">📧 <span class="num">' + buckets.acao.length + "</span> ação</span>";
+    }
+    if(calendarEventsCache.length){
+      var now = new Date();
+      var next = calendarEventsCache.find(function(e){ return e.start > now; });
+      if(next){
+        html += '<span class="hud-badge on" data-goto="agenda">📅 ' + escapeHtml(next.summary.slice(0, 28)) + " " + fmtCountdown(next.start) + "</span>";
+      }
+    }
+    el.innerHTML = html;
+    el.querySelectorAll(".hud-badge").forEach(function(b){
+      b.addEventListener("click", function(){ switchModuleTab(b.getAttribute("data-goto")); });
+    });
+  }
+
+  /* ============================================================
+     ABAS DOS MÓDULOS
+  ============================================================ */
+  function switchModuleTab(panelName){
+    document.querySelectorAll(".tab-btn").forEach(function(btn){
+      btn.classList.toggle("active", btn.getAttribute("data-panel") === panelName);
+    });
+    document.querySelectorAll(".panel").forEach(function(p){
+      p.classList.toggle("hidden", p.getAttribute("data-panel") !== panelName);
+    });
+  }
+
+  /* ============================================================
+     ENVELOPE — roteador de comandos + system prompt
+     (guardamos as funções originais da Parte 1 e substituímos por
+     versões que tentam resolver localmente primeiro)
+  ============================================================ */
+  var originalCallClaude = callClaude;
+  var originalBuildSystemPrompt = buildSystemPrompt;
+
+  function compactAgendaToday(){
+    var now = new Date();
+    var todayStr = now.toDateString();
+    var todays = calendarEventsCache.filter(function(e){ return e.start.toDateString() === todayStr; });
+    if(!todays.length) return "Agenda de hoje: nada marcado.";
+    return "Agenda de hoje: " + todays.map(function(e){ return fmtTime(e.start, e.allDay) + " " + e.summary; }).join(" · ");
+  }
+  function compactEmailActionCount(){
+    return "E-mails pedindo ação: " + bucketedEmails().acao.length;
+  }
+  buildSystemPrompt = function(){
+    var base = originalBuildSystemPrompt();
+    var extra = "\n\nMódulos ativos do " + CONFIG.name + ": Central de Agenda (várias agendas Google mescladas numa timeline), Central de E-mails (triagem em ação/info/ruído), Radar de Notícias (manchetes dos assuntos configurados) e Morning Digest (briefing falado de manhã). " +
+      "Comandos de voz disponíveis: 'minha agenda', 'próximo compromisso', 'agenda da semana', 'meus e-mails', 'tem e-mail importante', 'notícias', 'notícias de <assunto>', 'bom dia' (dispara o digest), 'atualizar e-mails', 'atualizar notícias'.\n" +
+      compactAgendaToday() + "\n" + compactEmailActionCount();
+    return base + extra;
+  };
+
+  function speakTopN(list, n){ return list.slice(0, n).join(". "); }
+
+  function tryLocalVoiceCommand(cmdNorm){
+    if(/\bbom dia\b/.test(cmdNorm)){ runDigest(true); return true; }
+
+    if(/atualizar\s+e\s?mails?/.test(cmdNorm)){
+      displayAssistantLine("Atualizando seus e-mails, " + CONFIG.address + ".");
+      speak("Atualizando seus e-mails.");
+      switchModuleTab("emails");
+      renderEmailsPanel();
+      return true;
+    }
+    if(/atualizar\s+noticias/.test(cmdNorm)){
+      Object.keys(newsCache).forEach(function(k){ delete newsCache[k]; });
+      displayAssistantLine("Atualizando as notícias, " + CONFIG.address + ".");
+      speak("Atualizando as notícias.");
+      switchModuleTab("noticias");
+      renderNewsPanel();
+      return true;
+    }
+    if(/proximo compromisso|proxima reuniao/.test(cmdNorm)){
+      switchModuleTab("agenda");
+      var now = new Date();
+      var next = calendarEventsCache.find(function(e){ return e.start > now; });
+      var msg = next ? ("Seu próximo compromisso é " + next.summary + ", " + fmtTime(next.start, next.allDay) + ", " + fmtCountdown(next.start) + ".") : ("Você não tem mais nada marcado, " + CONFIG.address + ".");
+      displayAssistantLine(msg); speak(msg);
+      return true;
+    }
+    if(/agenda da semana/.test(cmdNorm)){
+      switchModuleTab("agenda");
+      var msg2;
+      if(!calendarEventsCache.length){
+        msg2 = "Sua agenda dos próximos dias está livre, " + CONFIG.address + ".";
+      } else {
+        var byDay = {}, order = [];
+        calendarEventsCache.forEach(function(e){ var k = e.start.toDateString(); if(!byDay[k]){ byDay[k] = 0; order.push(k); } byDay[k]++; });
+        msg2 = "Nos próximos dias: " + order.map(function(k){ return dayLabel(new Date(k)).toLowerCase() + " " + byDay[k] + (byDay[k] > 1 ? " eventos" : " evento"); }).join(", ") + ".";
+      }
+      displayAssistantLine(msg2); speak(msg2);
+      return true;
+    }
+    if(/minha agenda|o que eu tenho hoje/.test(cmdNorm)){
+      switchModuleTab("agenda");
+      var todayStr2 = new Date().toDateString();
+      var todays = calendarEventsCache.filter(function(e){ return e.start.toDateString() === todayStr2; });
+      var msg3 = todays.length ? ("Hoje você tem: " + todays.map(function(e){ return fmtTime(e.start, e.allDay) + " " + e.summary; }).join(", ") + ".") : ("Hoje sua agenda está livre, " + CONFIG.address + ".");
+      displayAssistantLine(msg3); speak(msg3);
+      return true;
+    }
+    if(/tem e\s?mail\s?important|e\s?mail\s?important/.test(cmdNorm)){
+      switchModuleTab("emails");
+      var b = bucketedEmails();
+      var msg4 = b.acao.length ? ("Sim: " + speakTopN(b.acao.map(function(it){ return it.triage.resumo; }), 5) + ".") : ("Não, nenhum e-mail pedindo ação agora, " + CONFIG.address + ".");
+      displayAssistantLine(msg4); speak(msg4);
+      return true;
+    }
+    if(/meus e\s?mails?/.test(cmdNorm)){
+      switchModuleTab("emails");
+      var b2 = bucketedEmails();
+      var msg5 = "Você tem " + b2.acao.length + " de ação, " + b2.info.length + " informativos e " + b2.ruido.length + " ruído. ";
+      if(b2.acao.length) msg5 += speakTopN(b2.acao.map(function(it){ return it.triage.resumo; }), 5) + ".";
+      displayAssistantLine(msg5); speak(msg5);
+      return true;
+    }
+    var newsTopicMatch = cmdNorm.match(/noticias de (.+)/);
+    if(newsTopicMatch){
+      var wanted = newsTopicMatch[1].trim();
+      switchModuleTab("noticias");
+      var matchedTopic = newsTopics.find(function(t){ var nt = normalize(t); return nt.indexOf(wanted) !== -1 || wanted.indexOf(nt) !== -1; });
+      if(matchedTopic){
+        fetchNewsTopic(matchedTopic).then(function(items){
+          var msg6 = items.length ? ("Em " + matchedTopic + ": " + speakTopN(items.map(function(i){ return i.title; }), 5) + ".") : ("Sem manchetes de " + matchedTopic + " agora.");
+          displayAssistantLine(msg6); speak(msg6);
+        });
+      } else {
+        var msg7 = "Não tenho esse assunto configurado no radar, " + CONFIG.address + ". Adiciona em configurações.";
+        displayAssistantLine(msg7); speak(msg7);
+      }
+      return true;
+    }
+    if(/\bnoticias\b/.test(cmdNorm)){
+      switchModuleTab("noticias");
+      (async function(){
+        var falas = [];
+        for(var i = 0; i < newsTopics.length; i++){
+          var items = await fetchNewsTopic(newsTopics[i]);
+          if(items.length) falas.push("Em " + newsTopics[i] + ": " + speakTopN(items.map(function(it){ return it.title; }), 3));
+        }
+        var msg8 = falas.length ? falas.join(". ") + "." : "Sem manchetes agora.";
+        displayAssistantLine(msg8); speak(msg8);
+      })();
+      return true;
+    }
+    return false;
+  }
+
+  callClaude = async function(userText){
+    var norm = normalize(userText);
+    if(economyMode && tryLocalVoiceCommand(norm)) return;
+    return originalCallClaude(userText);
+  };
+
+  /* ============================================================
+     CONFIGURAÇÕES (⚙) — CRUD de agendas / e-mails / motor
+  ============================================================ */
+  function renderCalendarList(){
+    var el = document.getElementById("calendarList");
+    if(!el) return;
+    el.innerHTML = calendars.map(function(c, idx){
+      return '<div class="config-card" data-idx="' + idx + '">' +
+        '<div class="config-card-row">' +
+          '<input type="text" class="cal-nome" placeholder="Nome (ex: Pessoal)" value="' + escapeHtml(c.nome || "") + '">' +
+          '<input type="color" class="cal-cor" value="' + (c.cor || "#10b981") + '">' +
+          '<button type="button" class="removeBtn cal-remove">✕</button>' +
+        "</div>" +
+        '<input type="text" class="cal-ics" placeholder="Cole aqui o endereço secreto iCal (.ics)" value="' + escapeHtml(c.ics || "") + '">' +
+      "</div>";
+    }).join("");
+    el.querySelectorAll(".config-card").forEach(function(card){
+      var idx = parseInt(card.getAttribute("data-idx"), 10);
+      card.querySelector(".cal-nome").addEventListener("input", function(e){ calendars[idx].nome = e.target.value; storageSet("jarvis_calendars", calendars); });
+      card.querySelector(".cal-cor").addEventListener("input", function(e){ calendars[idx].cor = e.target.value; storageSet("jarvis_calendars", calendars); });
+      card.querySelector(".cal-ics").addEventListener("change", function(e){ calendars[idx].ics = e.target.value.trim(); storageSet("jarvis_calendars", calendars); renderAgendaPanel(); });
+      card.querySelector(".cal-remove").addEventListener("click", function(){ calendars.splice(idx, 1); storageSet("jarvis_calendars", calendars); renderCalendarList(); renderAgendaPanel(); });
+    });
+  }
+  function renderEmailList(){
+    var el = document.getElementById("emailList");
+    if(!el) return;
+    el.innerHTML = emailAccounts.map(function(a, idx){
+      var opts = IMAP_HOST_OPTIONS.map(function(h){ return '<option value="' + h.value + '"' + (a.host === h.value ? " selected" : "") + ">" + h.label + "</option>"; }).join("");
+      return '<div class="config-card" data-idx="' + idx + '">' +
+        '<div class="config-card-row">' +
+          '<input type="text" class="em-apelido" placeholder="Apelido (ex: Principal)" value="' + escapeHtml(a.apelido || "") + '">' +
+          '<input type="color" class="em-cor" value="' + (a.cor || "#8b5cf6") + '">' +
+          '<button type="button" class="removeBtn em-remove">✕</button>' +
+        "</div>" +
+        '<div class="config-card-row"><select class="em-host">' + opts + "</select></div>" +
+        '<input type="text" class="em-usuario" placeholder="seuemail@gmail.com" value="' + escapeHtml(a.usuario || "") + '">' +
+        '<input type="password" class="em-senha" placeholder="Senha de app (16 letras)" value="' + escapeHtml(a.senhaApp || "") + '">' +
+        '<div class="config-card-row"><label style="font-size:.76rem;color:var(--muted);flex:1;">Quantos e-mails recentes: <input type="number" class="em-qtd" min="1" max="50" value="' + (a.quantidade || 20) + '" style="width:70px;display:inline-block;margin-left:6px;"></label></div>' +
+      "</div>";
+    }).join("");
+    el.querySelectorAll(".config-card").forEach(function(card){
+      var idx = parseInt(card.getAttribute("data-idx"), 10);
+      function persist(){ storageSet("jarvis_emails", emailAccounts); }
+      card.querySelector(".em-apelido").addEventListener("input", function(e){ emailAccounts[idx].apelido = e.target.value; persist(); });
+      card.querySelector(".em-cor").addEventListener("input", function(e){ emailAccounts[idx].cor = e.target.value; persist(); });
+      card.querySelector(".em-host").addEventListener("change", function(e){ emailAccounts[idx].host = e.target.value; persist(); });
+      card.querySelector(".em-usuario").addEventListener("change", function(e){ emailAccounts[idx].usuario = e.target.value.trim(); persist(); });
+      card.querySelector(".em-senha").addEventListener("change", function(e){ emailAccounts[idx].senhaApp = e.target.value.trim(); persist(); renderEmailsPanel(); });
+      card.querySelector(".em-qtd").addEventListener("change", function(e){ emailAccounts[idx].quantidade = parseInt(e.target.value, 10) || 20; persist(); });
+      card.querySelector(".em-remove").addEventListener("click", function(){ emailAccounts.splice(idx, 1); persist(); renderEmailList(); renderEmailsPanel(); });
+    });
+  }
+  function openSettings(){
+    var modelSelect = document.getElementById("modelSelect");
+    if(modelSelect) modelSelect.value = CONFIG.model;
+    var economyToggle = document.getElementById("economyToggle");
+    if(economyToggle) economyToggle.checked = !!economyMode;
+    var topicsInput = document.getElementById("newsTopicsInput");
+    if(topicsInput) topicsInput.value = newsTopics.join(", ");
+    renderCalendarList();
+    renderEmailList();
+    checkAntenna();
+    document.getElementById("settingsModal").classList.remove("hidden");
+  }
+  function closeSettings(){ document.getElementById("settingsModal").classList.add("hidden"); }
+
+  /* ============================================================
+     BOOT DO UPGRADE (segundo listener — não mexe no da Parte 1)
+  ============================================================ */
+  document.addEventListener("DOMContentLoaded", function(){
+    document.querySelectorAll(".tab-btn").forEach(function(btn){
+      btn.addEventListener("click", function(){ switchModuleTab(btn.getAttribute("data-panel")); });
+    });
+    document.querySelectorAll(".stab-btn").forEach(function(btn){
+      btn.addEventListener("click", function(){
+        var target = btn.getAttribute("data-stab");
+        document.querySelectorAll(".stab-btn").forEach(function(b){ b.classList.toggle("active", b === btn); });
+        document.querySelectorAll(".stab-panel").forEach(function(p){ p.classList.toggle("hidden", p.getAttribute("data-stab") !== target); });
+      });
+    });
+
+    var gearBtn = document.getElementById("gearBtn");
+    if(gearBtn) gearBtn.addEventListener("click", openSettings);
+    var closeSettingsBtn = document.getElementById("closeSettingsBtn");
+    if(closeSettingsBtn) closeSettingsBtn.addEventListener("click", closeSettings);
+
+    var modelSelect = document.getElementById("modelSelect");
+    if(modelSelect){
+      modelSelect.value = CONFIG.model;
+      modelSelect.addEventListener("change", function(){
+        CONFIG.model = modelSelect.value;
+        try{ localStorage.setItem("jarvis_model_level", CONFIG.model); }catch(e){}
+      });
+    }
+    var economyToggle = document.getElementById("economyToggle");
+    if(economyToggle){
+      economyToggle.checked = !!economyMode;
+      economyToggle.addEventListener("change", function(){
+        economyMode = economyToggle.checked;
+        storageSet("jarvis_economy_mode", economyMode);
+      });
+    }
+
+    var addCalendarBtn = document.getElementById("addCalendarBtn");
+    if(addCalendarBtn) addCalendarBtn.addEventListener("click", function(){
+      calendars.push({ id: "cal-" + Date.now().toString(36), nome: "Nova agenda", cor: "#10b981", ics: "" });
+      storageSet("jarvis_calendars", calendars);
+      renderCalendarList();
+    });
+    var addEmailBtn = document.getElementById("addEmailBtn");
+    if(addEmailBtn) addEmailBtn.addEventListener("click", function(){
+      emailAccounts.push({ id: "email-" + Date.now().toString(36), apelido: "Nova conta", cor: "#8b5cf6", host: "imap.gmail.com", usuario: "", senhaApp: "", quantidade: 20 });
+      storageSet("jarvis_emails", emailAccounts);
+      renderEmailList();
+    });
+    var saveTopicsBtn = document.getElementById("saveTopicsBtn");
+    if(saveTopicsBtn) saveTopicsBtn.addEventListener("click", function(){
+      var input = document.getElementById("newsTopicsInput");
+      var list = input.value.split(",").map(function(s){ return s.trim(); }).filter(Boolean);
+      if(list.length){ newsTopics = list; storageSet("jarvis_news_topics", newsTopics); renderNewsPanel(); }
+    });
+
+    var agendaRefreshBtn = document.getElementById("agendaRefreshBtn");
+    if(agendaRefreshBtn) agendaRefreshBtn.addEventListener("click", renderAgendaPanel);
+    var emailsRefreshBtn = document.getElementById("emailsRefreshBtn");
+    if(emailsRefreshBtn) emailsRefreshBtn.addEventListener("click", renderEmailsPanel);
+    var newsRefreshBtn = document.getElementById("newsRefreshBtn");
+    if(newsRefreshBtn) newsRefreshBtn.addEventListener("click", function(){ Object.keys(newsCache).forEach(function(k){ delete newsCache[k]; }); renderNewsPanel(); });
+    var digestNowBtn = document.getElementById("digestNowBtn");
+    if(digestNowBtn) digestNowBtn.addEventListener("click", function(){ runDigest(true); });
+
+    // gancho extra no botão de ativação — dispara o digest automático do dia
+    // sem tocar no listener original (que já cuida da saudação e de começar a ouvir)
+    var activateBtn = document.getElementById("activateBtn");
+    if(activateBtn){
+      activateBtn.addEventListener("click", function(){
+        setTimeout(function(){ maybeAutoDigest(); }, 3500);
+      });
+    }
+
+    checkAntenna().then(function(){
+      renderAgendaPanel();
+      renderEmailsPanel();
+      renderNewsPanel();
+    });
+
+    setInterval(renderAgendaPanel, 10 * 60 * 1000);
+    setInterval(renderEmailsPanel, 15 * 60 * 1000);
+    setInterval(renderNewsPanel, 30 * 60 * 1000);
+    setInterval(renderHudBadges, 60 * 1000);
+  });
+
+})();
+</script>
+</body>
+</html>
